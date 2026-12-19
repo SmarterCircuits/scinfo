@@ -104,14 +104,18 @@ dialog::backdrop{background:#0009}
       <label for="name">Name</label>
       <input id="name" style="width:100%;margin-bottom:8px">
       <div class="trio">
-        <label>Width (X)<input id="sw" type="number" min="1" max="96"></label>
-        <label>Depth (Z)<input id="sd" type="number" min="1" max="96"></label>
+        <label>Width (X)<input id="sw" type="number" min="1" max="128"></label>
+        <label>Depth (Z)<input id="sd" type="number" min="1" max="128"></label>
         <label>Height (Y)<input id="sh" type="number" min="1" max="64"></label>
       </div>
       <div class="row" style="margin-top:8px">
         <button id="resize">Resize</button>
         <button id="new">New…</button>
         <button id="flip">Flip east–west</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button id="rcw" aria-label="Rotate design clockwise">Rotate ⟳ 90°</button>
+        <button id="rccw" aria-label="Rotate design anticlockwise">Rotate ⟲ 90°</button>
       </div>
       <div class="row" style="margin-top:8px">
         <select id="ex" aria-label="Example design" style="flex:1"></select>
@@ -175,6 +179,7 @@ dialog::backdrop{background:#0009}
         <label>Script<select id="what"><option value="build">Build</option><option value="clear">Clear area</option></select></label>
       </div>
       <label class="chk" style="margin-top:6px"><input id="rel" type="checkbox"> Build relative to where I stand (~ ~ ~)</label>
+      <label class="chk" id="ctrl"><input id="ctr" type="checkbox"> Put the middle of the build where I stand</label>
       <div class="trio" id="origin">
         <label>X<input id="ox" type="number" value="0"></label>
         <label>Y<input id="oy" type="number" value="100"></label>
@@ -204,8 +209,8 @@ dialog::backdrop{background:#0009}
   <h2>Start a new design?</h2>
   <p class="hint">This replaces the current design. You can undo it.</p>
   <div class="trio">
-    <label>Width<input id="nw" type="number" min="1" max="96" value="16"></label>
-    <label>Depth<input id="nd" type="number" min="1" max="96" value="16"></label>
+    <label>Width<input id="nw" type="number" min="1" max="128" value="16"></label>
+    <label>Depth<input id="nd" type="number" min="1" max="128" value="16"></label>
     <label>Height<input id="nh" type="number" min="1" max="64" value="12"></label>
   </div>
   <div class="row" style="margin-top:12px;justify-content:flex-end">
@@ -231,7 +236,9 @@ const BLOCKS = [
  ['red_wool','#a02722'],['glass','#bfe3efaa'],['iron_bars','#8a8d90bb'],['glowstone','#f1cd73'],
  ['sea_lantern','#b8d8d0'],['grass_block','#6d9a3f'],['dirt','#866043'],['sand','#dbcfa3'],
  ['oak_leaves','#4f7a2acc'],['hay_block','#b5970d'],['water','#3f76e4aa'],['gold_block','#f5d84a'],
- ['iron_block','#dcdcdc'],['scaffolding','#c4a65c'],['oak_fence','#9b7c4a'],['lava','#e5651b']
+ ['iron_block','#dcdcdc'],['scaffolding','#c4a65c'],['oak_fence','#9b7c4a'],['lava','#e5651b'],
+ ['redstone_block','#a8160c'],['redstone_lamp','#7a4e2c'],['target','#e6d2c4'],['note_block','#6a4632'],
+ ['tnt','#c8402c'],['slime_block','#76be5c']
 ];
 
 // Items: blocks with a direction or shape, and paintings (an entity, exported as /summon).
@@ -243,31 +250,59 @@ const ITEMS = [
  ['oak_trapdoor','#9c7c48','trapdoor'],['spruce_trapdoor','#6b5032','trapdoor'],
  ['torch','#f2c14e','torch'],['lantern','#d8a24a','lantern'],['ladder','#a07a44','ladder'],
  ['chest','#a0712e','facing'],['furnace','#5f5f5f','facing'],['crafting_table','#9a6a3a',''],
- ['red_bed','#b02e26','bed'],['painting','#8a6a9c','painting']
+ ['red_bed','#b02e26','bed'],['painting','#8a6a9c','painting'],
+ ['deepslate_tile_stairs','#37373c','stairs'],['brick_stairs','#975f50','stairs'],['quartz_stairs','#ebe5de','stairs'],
+ ['redstone_wire','#d0281c','wire'],['redstone_torch','#e2402c','torch'],['lever','#8a7656','switch'],
+ ['stone_button','#8a8a8a','switch'],['oak_button','#a2834f','switch'],
+ ['stone_pressure_plate','#8f8f8f','plate'],['oak_pressure_plate','#a2834f','plate'],
+ ['repeater','#b8aea6','repeater'],['comparator','#c4bab0','comparator'],
+ ['piston','#a08c64','facing6'],['sticky_piston','#86a86a','facing6'],['observer','#5c5c5c','facing6'],
+ ['dispenser','#727272','facing6'],['dropper','#6a6a6a','facing6'],['hopper','#4c4c50','hopper'],
+ ['rail','#8f7c5e','rail'],['powered_rail','#d2a630','rail'],['detector_rail','#9a6c68','rail'],['activator_rail','#b0544c','rail'],
+ ['minecart','#8a9098','cart']
 ];
 const KIND = Object.fromEntries(ITEMS.filter(i => i[2]).map(([id, , k]) => [id, k]));
 const KEYS = { stairs: ['facing', 'half'], slab: ['half'], door: ['facing', 'hinge', 'part'], trapdoor: ['facing', 'half'], torch: ['mount', 'facing'],
-  lantern: ['mount'], ladder: ['facing'], facing: ['facing'], bed: ['facing', 'part'], painting: ['facing', 'art'] };
-const DEF = { facing: 'north', half: 'bottom', hinge: 'left', mount: 'floor', art: 'kebab' };
+  lantern: ['mount'], ladder: ['facing'], facing: ['facing'], bed: ['facing', 'part'], painting: ['facing', 'art'],
+  switch: ['mount', 'facing'], repeater: ['facing', 'delay'], comparator: ['facing', 'mode'], facing6: ['facing'], hopper: ['facing'],
+  cart: ['on'], wire: [], plate: [], rail: [] };
+const DEF = { facing: 'north', half: 'bottom', hinge: 'left', mount: 'floor', art: 'kebab', delay: '1', mode: 'compare', on: 'rail' };
 // Placed after the blocks they hang on or stand on
-const ATTACH = new Set(['torch', 'lantern', 'ladder', 'door', 'bed', 'painting']);
+const ATTACH = new Set(['torch', 'lantern', 'ladder', 'door', 'bed', 'painting', 'switch', 'repeater', 'comparator', 'wire', 'plate', 'rail', 'cart']);
+// Rails and redstone dust take their shape from their neighbours when exported
+const AUTO = new Set(['rail', 'cart', 'wire']);
+const RAILS = ['rail', 'powered_rail', 'detector_rail', 'activator_rail'];
 const ARTS = ['kebab', 'aztec', 'alban', 'aztec2', 'bomb', 'plant', 'wasteland'];
 const DIRS = { north: [0, -1], south: [0, 1], east: [1, 0], west: [-1, 0] };
 const OPP = { north: 'south', south: 'north', east: 'west', west: 'east' };
 const CW = { north: 'east', east: 'south', south: 'west', west: 'north' };
 const IO = { ...DEF };
+// The values each setting can take for an item kind
+function OPTS(k, key) {
+  switch (key) {
+    case 'facing': return k === 'facing6' ? ['north', 'east', 'south', 'west', 'up', 'down'] : k === 'hopper' ? ['down', 'north', 'east', 'south', 'west'] : ['north', 'east', 'south', 'west'];
+    case 'half': return ['bottom', 'top'];
+    case 'hinge': return ['left', 'right'];
+    case 'art': return ARTS;
+    case 'mount': return k === 'lantern' ? ['floor', 'hanging'] : k === 'switch' ? ['floor', 'wall', 'ceiling'] : ['floor', 'wall'];
+    case 'part': return k === 'door' ? ['lower', 'upper'] : ['foot', 'head'];
+    case 'delay': return ['1', '2', '3', '4'];
+    case 'mode': return ['compare', 'subtract'];
+    case 'on': return RAILS;
+  }
+  return [];
+}
 function norm(id, st) {
-  const k = KIND[id]; if (!k) return null;
-  const s = {}, ok = { facing: Object.keys(DIRS), half: ['bottom', 'top'], hinge: ['left', 'right'], art: ARTS,
-    mount: k === 'lantern' ? ['floor', 'hanging'] : ['floor', 'wall'], part: k === 'door' ? ['lower', 'upper'] : ['foot', 'head'] };
-  for (const key of KEYS[k]) s[key] = st && ok[key].includes(st[key]) ? st[key] : key === 'part' ? ok.part[0] : DEF[key];
+  const k = KIND[id]; if (!k || !KEYS[k].length) return null;
+  const s = {};
+  for (const key of KEYS[k]) { const ok = OPTS(k, key); s[key] = st && ok.includes(st[key]) ? st[key] : key === 'part' ? ok[0] : ok.includes(DEF[key]) ? DEF[key] : ok[0]; }
   if (k === 'torch' && s.mount !== 'wall') delete s.facing;
   return s;
 }
 const stKey = st => JSON.stringify(Object.keys(st).sort().map(k => [k, st[k]]));
 function flipSt(st, fx, fz) {
   const s = { ...st };
-  if (s.facing && ((fx && DIRS[s.facing][0]) || (fz && DIRS[s.facing][1]))) s.facing = OPP[s.facing];
+  if (s.facing && DIRS[s.facing] && ((fx && DIRS[s.facing][0]) || (fz && DIRS[s.facing][1]))) s.facing = OPP[s.facing];
   if (s.hinge && (fx ^ fz)) s.hinge = s.hinge === 'left' ? 'right' : 'left';
   return s;
 }
@@ -309,6 +344,30 @@ function battlement(B, id, x1, z1, x2, z2, y) {
   B.ring(id, x1, y, z1, x2, y, z2);
   for (let x = x1; x <= x2; x += 4) { B.f(id, x, y + 1, z1, Math.min(x + 1, x2), y + 1, z1); B.f(id, x, y + 1, z2, Math.min(x + 1, x2), y + 1, z2); }
   for (let z = z1 + 4; z < z2; z += 4) { B.f(id, x1, y + 1, z, x1, y + 1, Math.min(z + 1, z2)); B.f(id, x2, y + 1, z, x2, y + 1, Math.min(z + 1, z2)); }
+}
+
+// Stair roofs. A gable along X: on each of n layers the outermost row on the
+// north and south slopes becomes stairs rising towards the ridge.
+function gableStairs(B, id, x1, x2, y, zN, zS, n) {
+  for (let k = 0; k < n && zN + k < zS - k; k++) {
+    B.items(id, x1, y + k, zN + k, x2, y + k, zN + k, { facing: 'south' });
+    B.items(id, x1, y + k, zS - k, x2, y + k, zS - k, { facing: 'north' });
+  }
+}
+// A hipped roof: stairs round the edge of each of n stepped layers
+function hipStairs(B, id, x1, z1, x2, z2, y, n) {
+  for (let k = 0; k < n && x1 + k < x2 - k && z1 + k < z2 - k; k++) {
+    const a = x1 + k, b = x2 - k, c = z1 + k, e = z2 - k;
+    B.items(id, a, y + k, c, b, y + k, c, { facing: 'south' }); B.items(id, a, y + k, e, b, y + k, e, { facing: 'north' });
+    B.items(id, a, y + k, c + 1, a, y + k, e - 1, { facing: 'east' }); B.items(id, b, y + k, c + 1, b, y + k, e - 1, { facing: 'west' });
+  }
+}
+// The rim of a round layer of radius r (what the next, smaller layer leaves
+// showing) as stairs facing the middle
+function coneStairs(B, id, cx, cz, r, y) {
+  const rim = (x, z) => { const d2 = (x - cx) ** 2 + (z - cz) ** 2; return d2 <= (r + .5) ** 2 && d2 > (r - .5) ** 2; };
+  const face = (x, z) => Math.abs(cx - x) >= Math.abs(cz - z) ? (cx > x ? 'east' : 'west') : (cz > z ? 'south' : 'north');
+  for (const f of ['north', 'south', 'east', 'west']) B.items(id, cx - r, y, cz - r, cx + r, y, cz + r, { facing: f }, (x, z) => rim(x, z) && face(x, z) === f);
 }
 
 // Half of a bridge pylon, one block thick: two neighbouring pieces make a whole one.
@@ -397,7 +456,7 @@ function make(name, w, d, h, fn) {
     return x1 <= x2 && y1 <= y2 && z1 <= z2 ? [x1, y1, z1, x2, y2, z2] : null;
   };
   const box = (id, x1, y1, z1, x2, y2, z2, test, rec = true) => {
-    const v = V(id);
+    const v = typeof id === 'number' ? id : V(id);
     [x1, x2] = [Math.min(x1, x2), Math.max(x1, x2)]; [y1, y2] = [Math.min(y1, y2), Math.max(y1, y2)]; [z1, z2] = [Math.min(z1, z2), Math.max(z1, z2)];
     const c = rec && clip(x1, y1, z1, x2, y2, z2);
     if (c && !test) R.push(['fill', v, ...c]);
@@ -426,6 +485,8 @@ function make(name, w, d, h, fn) {
       else setV(variant(id, st), x, y, z);
     },
     set: (id, x, y, z) => box(id, x, y, z, x, y, z),
+    // A box of one item in one state (stairs, rails...), or the cells of it that pass test
+    items(id, x1, y1, z1, x2, y2, z2, st = {}, test) { V(id); box(variant(id, st), x1, y1, z1, x2, y2, z2, test); },
     // Like /fill ... hollow: a solid shell with air inside
     hollow(id, x1, y1, z1, x2, y2, z2) {
       const c = clip(x1, y1, z1, x2, y2, z2);
@@ -463,6 +524,202 @@ function make(name, w, d, h, fn) {
   return S;
 }
 
+// A city on a 121 x 121 grid: streets every 29 blocks, sixteen city blocks of
+// four 11 x 11 lots, a park, a city hall, and three elevated minecart lines.
+function city(B) {
+  const N = 121, R = [0, 29, 58, 87, 116];
+  let seed = 11;
+  const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647, pick = a => a[Math.floor(rnd() * a.length)];
+  B.f('gray_concrete', 0, 0, 0, N - 1, 0, N - 1);
+  for (const r of R) for (let i = 0; i < 4; i++) {
+    const a = R[i] + 5, b = R[i + 1] - 1;
+    B.f('yellow_concrete', a, 0, r + 2, b, 0, r + 2); B.f('yellow_concrete', r + 2, 0, a, r + 2, 0, b);
+  }
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) B.f('smooth_stone', R[i] + 5, 0, R[j] + 5, R[i + 1] - 1, 0, R[j + 1] - 1);
+
+  // Lines are laid out along a, with b across: P(a, b) gives [x, z].
+  const box = (P, id, a1, b1, a2, b2, y1, y2 = y1) => { const [x1, z1] = P(a1, b1), [x2, z2] = P(a2, b2); B.f(id, x1, y1, z1, x2, y2, z2); };
+  const its = (P, id, a1, b1, a2, b2, y, st) => { const [x1, z1] = P(a1, b1), [x2, z2] = P(a2, b2); B.items(id, x1, y, z1, x2, y, z2, st); };
+  const dirOf = (P, da, db) => { const [x0, z0] = P(0, 0), [x1, z1] = P(da, db); return x1 > x0 ? 'east' : x1 < x0 ? 'west' : z1 > z0 ? 'south' : 'north'; };
+  // A support column, only where nothing is in the way
+  const pillar = (x, z, top) => { for (let y = 1; y <= top; y++) if (get(x, y, z)) return; B.f('stone_bricks', x, 1, z, x, top, z); };
+  // Platform roof: fence posts on the outer edge and a slab roof
+  const shelter = (P, a1, a2, y) => {
+    for (const a of [a1, (a1 + a2) >> 1, a2]) box(P, 'oak_fence', a, 3, a, 3, y, y + 2);
+    its(P, 'smooth_stone_slab', a1, -1, a2, 3, y + 3, { half: 'bottom' });
+    const [x, z] = P((a1 + a2) >> 1, 2); B.item('lantern', x, y + 2, z, { mount: 'hanging' });
+  };
+
+  // The loop line, clockwise round the outer streets on a viaduct with rails at
+  // y 8. Mid-way along each side is a station where the track dips: arriving
+  // carts stop on the brake rails on the slope; the platform button releases them.
+  const sides = [[[2, 2], [1, 0], [0, 1]], [[118, 2], [0, 1], [-1, 0]], [[118, 118], [-1, 0], [0, -1]], [[2, 118], [0, -1], [1, 0]]];
+  sides.forEach(([[sx, sz], [dx, dz], [nx, nz]], side) => {
+    const P = (a, b) => [sx + dx * a + nx * b, sz + dz * a + nz * b];
+    box(P, 'stone_bricks', 0, -1, 55, 1, 7); box(P, 'stone_bricks', 68, -1, 116, 1, 7);
+    box(P, 'stone_bricks', 56, -1, 56, 1, 6); box(P, 'stone_bricks', 57, -1, 66, 1, 5); box(P, 'stone_bricks', 67, -1, 67, 1, 6);
+    box(P, 'rail', 0, 0, 55, 0, 8); box(P, 'rail', 68, 0, 116, 0, 8); box(P, 'rail', 58, 0, 65, 0, 6);
+    // Brake: two powered rails on the way down, unpowered until the button is pressed
+    box(P, 'powered_rail', 56, 0, 56, 0, 7); box(P, 'powered_rail', 57, 0, 57, 0, 6);
+    // The climb out, and boosters along the way: powered rails on redstone blocks
+    box(P, 'redstone_block', 66, 0, 66, 0, 5); box(P, 'redstone_block', 67, 0, 67, 0, 6);
+    box(P, 'powered_rail', 66, 0, 66, 0, 6); box(P, 'powered_rail', 67, 0, 67, 0, 7);
+    for (const a of [14, 30, 44, 84, 100]) { box(P, 'redstone_block', a, 0, a, 0, 7); box(P, 'powered_rail', a, 0, a, 0, 8); }
+    // Platform level with the deck, button beside the brake, stairs down
+    box(P, 'smooth_stone', 50, 1, 60, 3, 7);
+    { const [x, z] = P(56, 1); B.item('stone_button', x, 8, z, { mount: 'floor', facing: dirOf(P, 1, 0) }); }
+    for (let i = 0; i < 6; i++) its(P, 'stone_brick_stairs', 61 + i, 3, 61 + i, 3, 6 - i, { facing: dirOf(P, -1, 0) });
+    shelter(P, 50, 60, 8);
+    if (side === 0) { const [x, z] = P(57, 0); B.item('minecart', x, 6, z, { on: 'powered_rail' }); }
+  });
+  for (const [x, z] of [[2, 2], [118, 2], [118, 118], [2, 118]]) B.f('stone_bricks', x - 1, 7, z - 1, x + 1, 7, z + 1);
+
+  // Two straight lines across the middle, one above the other where they
+  // cross, with a station at each end. A cart waits against the buffer: the
+  // button pushes it off, and at the far end it stops against the other buffer.
+  const straight = (P, E, yr) => {
+    const yd = yr - 1;
+    box(P, 'stone_bricks', -1, -1, E + 1, 1, yd);
+    box(P, 'rail', 1, 0, E - 1, 0, yr);
+    box(P, 'yellow_concrete', -1, 0, -1, 0, yr); box(P, 'yellow_concrete', E + 1, 0, E + 1, 0, yr);
+    for (const a of [16, 34, 52, 70, 88]) { box(P, 'redstone_block', a, 0, a, 0, yd); box(P, 'powered_rail', a, 0, a, 0, yr); }
+    for (const [a, dir] of [[0, 1], [E, -1]]) {
+      const lo = Math.min(a, a + 10 * dir), hi = Math.max(a, a + 10 * dir);
+      box(P, 'powered_rail', a, 0, a, 0, yr);
+      box(P, 'smooth_stone', lo, 1, hi, 3, yr);
+      const [x, z] = P(a, 1); B.item('stone_button', x, yr + 1, z, { mount: 'floor', facing: dirOf(P, dir, 0) });
+      for (let i = 0; i < yr - 1; i++) { const q = a + (11 + i) * dir; its(P, 'stone_brick_stairs', q, 3, q, 3, yr - 1 - i, { facing: dirOf(P, -dir, 0) }); }
+      shelter(P, lo, hi, yr + 1);
+    }
+    { const [x, z] = P(0, 0); B.item('minecart', x, yr, z, { on: 'powered_rail' }); }
+    return P;
+  };
+  const NS = straight((a, b) => [60 + b, 8 + a], 104, 12), EW = straight((a, b) => [8 + a, 60 + b], 104, 16);
+  const deckY = a => a === 56 || a === 67 ? 6 : a > 56 && a < 67 ? 5 : 7;
+  sides.forEach(([[sx, sz], [dx, dz]]) => { for (let a = 4; a <= 112; a += 9) pillar(sx + dx * a, sz + dz * a, deckY(a) - 1); });
+  for (let a = 4; a <= 104; a += 9) { const [x, z] = NS(a, 0); pillar(x, z, 10); }
+  for (let a = 4; a <= 104; a += 9) { const [x, z] = EW(a, 0); pillar(x, z, 14); }
+
+  // Buildings
+  const tree = (x, z, h) => { B.cyl('oak_leaves', x, z, 2, h - 1, h); B.cyl('oak_leaves', x, z, 1, h + 1, h + 1); B.f('oak_log', x, 1, z, x, h, z); };
+  const doorAt = (lx, lz, side) => side === 'north' ? [lx + 5, lz + 1, 'south'] : [lx + 5, lz + 9, 'north'];
+  const lot = {
+    tower(lx, lz, side) {
+      const H = 13 + 4 * Math.floor(rnd() * 5), m = pick(['white_concrete', 'gray_concrete', 'quartz_block', 'polished_deepslate']);
+      const x1 = lx + 1, x2 = lx + 9, z1 = lz + 1, z2 = lz + 9;
+      B.hollow('glass', x1, 1, z1, x2, H, z2);
+      for (let y = 5; y <= H; y += 4) { B.f(m, x1, y, z1, x2, y, z2); B.set('glowstone', lx + 5, y, lz + 5); }
+      for (const [x, z] of [[x1, z1], [x2, z1], [x1, z2], [x2, z2]]) B.f(m, x, 1, z, x, H, z);
+      B.ring(m, x1, H + 1, z1, x2, H + 1, z2);
+      if (H > 24) B.f('iron_bars', lx + 5, H + 1, lz + 5, lx + 5, H + 4, lz + 5);
+      const [x, z, f] = doorAt(lx, lz, side), out = f === 'south' ? -1 : 1;
+      B.f(m, x - 1, 1, z, x + 1, 3, z);
+      B.item('iron_door', x, 1, z, { facing: f });
+      B.item('stone_button', x + 1, 2, z + out, { mount: 'wall', facing: OPP[f] }); B.item('stone_button', x - 1, 2, z - out, { mount: 'wall', facing: f });
+    },
+    apartment(lx, lz, side) {
+      const H = pick([8, 12]), m = pick(['bricks', 'terracotta', 'mud_bricks', 'red_sandstone']);
+      const x1 = lx + 1, x2 = lx + 9, z1 = lz + 1, z2 = lz + 9;
+      B.hollow(m, x1, 1, z1, x2, H, z2);
+      for (let y = 2; y < H; y += 4) {
+        B.f('glass', x1 + 2, y, z1, x2 - 2, y + 1, z1); B.f('glass', x1 + 2, y, z2, x2 - 2, y + 1, z2);
+        B.f('glass', x1, y, z1 + 2, x1, y + 1, z2 - 2); B.f('glass', x2, y, z1 + 2, x2, y + 1, z2 - 2);
+        B.set('glowstone', lx + 5, y + 2, lz + 5);
+      }
+      for (let y = 5; y < H; y += 4) B.f('spruce_planks', x1 + 1, y, z1 + 1, x2 - 1, y, z2 - 1);
+      B.items('stone_brick_slab', x1, H + 1, z1, x2, H + 1, z2, { half: 'bottom' }); B.f(null, x1 + 1, H + 1, z1 + 1, x2 - 1, H + 1, z2 - 1);
+      const [x, z, f] = doorAt(lx, lz, side);
+      B.f(m, x - 1, 1, z, x + 1, 3, z);
+      B.item('oak_door', x, 1, z, { facing: f });
+      B.item('torch', x + 1, 2, z + (f === 'south' ? -1 : 1), { mount: 'wall', facing: OPP[f] });
+    },
+    house(lx, lz, side) {
+      const [wall, stair, roof] = pick([['oak_planks', 'dark_oak_stairs', 'dark_oak_planks'], ['birch_planks', 'spruce_stairs', 'spruce_planks'], ['white_concrete', 'brick_stairs', 'bricks'], ['bricks', 'dark_oak_stairs', 'dark_oak_planks']]);
+      const x1 = lx + 2, x2 = lx + 8, z1 = lz + 2, z2 = lz + 8;
+      B.f('grass_block', lx, 0, lz, lx + 10, 0, lz + 10);
+      tree(rnd() < .5 ? lx : lx + 10, side === 'north' ? lz + 10 : lz, 4);
+      B.f('spruce_planks', x1, 0, z1, x2, 0, z2);
+      B.ring(wall, x1, 1, z1, x2, 3, z2);
+      for (const [x, z] of [[x1, z1], [x2, z1], [x1, z2], [x2, z2]]) B.f('oak_log', x, 1, z, x, 3, z);
+      for (let k = 0; k < 5; k++) B.f(roof, x1 - 1, 4 + k, z1 - 1 + k, x2 + 1, 4 + k, z2 + 1 - k);
+      gableStairs(B, stair, x1 - 1, x2 + 1, 4, z1 - 1, z2 + 1, 4);
+      for (const z of [z1, z2]) for (const x of [x1 + 1, x2 - 1]) B.set('glass', x, 2, z);
+      B.set('glass', x1, 2, lz + 5); B.set('glass', x2, 2, lz + 5);
+      const [x, , f] = doorAt(lx, lz, side), z = f === 'south' ? z1 : z2;
+      B.item('oak_door', x, 1, z, { facing: f });
+      B.item('torch', x + 1, 2, z + (f === 'south' ? -1 : 1), { mount: 'wall', facing: OPP[f] });
+      B.item('lantern', lx + 5, 3, lz + 5, { mount: 'hanging' });
+      B.item('red_bed', x1 + 1, 1, f === 'south' ? z2 - 2 : z1 + 2, { facing: f === 'south' ? 'south' : 'north' });
+      B.f('poppy', x1, 1, f === 'south' ? z1 - 1 : z2 + 1, x - 1, 1, f === 'south' ? z1 - 1 : z2 + 1);
+    },
+    shop(lx, lz, side) {
+      const m = pick(['blue_concrete', 'red_concrete', 'yellow_concrete', 'white_concrete']), aw = pick(['red_wool', 'white_wool']);
+      const x1 = lx + 1, x2 = lx + 9, z1 = lz + 1, z2 = lz + 9;
+      B.hollow(m, x1, 1, z1, x2, 5, z2);
+      const [x, z, f] = doorAt(lx, lz, side), out = f === 'south' ? -1 : 1;
+      B.f('glass', x1 + 1, 1, z, x2 - 1, 3, z);
+      B.f(aw, x1, 4, z + out, x2, 4, z + out);
+      B.f('oak_planks', x1 + 2, 1, z - 3 * out, x2 - 2, 1, z - 3 * out);
+      B.set('glowstone', lx + 5, 5, lz + 5); B.set('glowstone', lx + 3, 5, lz + 5); B.set('glowstone', lx + 7, 5, lz + 5);
+      B.item('oak_door', x, 1, z, { facing: f });
+      B.item('chest', x1 + 2, 1, z - 4 * out, { facing: f === 'south' ? 'south' : 'north' });
+    },
+    park(lx, lz) {
+      B.f('grass_block', lx, 0, lz, lx + 10, 0, lz + 10);
+      B.f('cobblestone', lx + 5, 0, lz, lx + 5, 0, lz + 10);
+      tree(lx + 2, lz + 3, 5); tree(lx + 8, lz + 7, 4);
+      B.items('oak_stairs', lx + 4, 1, lz + 6, lx + 4, 1, lz + 8, { facing: 'west' });
+      B.f('dandelion', lx + 7, 1, lz + 1, lx + 9, 1, lz + 2); B.f('cornflower', lx + 1, 1, lz + 8, lx + 2, 1, lz + 9);
+      B.f('oak_fence', lx + 6, 1, lz + 4, lx + 6, 2, lz + 4); B.item('lantern', lx + 6, 3, lz + 4);
+    }
+  };
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+    const x0 = R[i] + 5, z0 = R[j] + 5, inner = i > 0 && i < 3 && j > 0 && j < 3;
+    if (i === 1 && j === 1) {
+      // Central park: lawns, paths, a pond and trees
+      B.f('grass_block', x0 + 1, 0, z0 + 1, x0 + 22, 0, z0 + 22);
+      B.f('cobblestone', x0 + 10, 0, z0 + 1, x0 + 12, 0, z0 + 22); B.f('cobblestone', x0 + 1, 0, z0 + 10, x0 + 22, 0, z0 + 12);
+      B.cyl('stone_bricks', x0 + 11, z0 + 11, 6, 0, 1, true); B.cyl('water', x0 + 11, z0 + 11, 5, 0, 0); B.cyl(null, x0 + 11, z0 + 11, 5, 1, 1);
+      for (const [a, b] of [[4, 4], [18, 4], [4, 18], [18, 18], [7, 15], [15, 7]]) tree(x0 + a, z0 + b, 5 + (a + b) % 2);
+      for (const [a, b, f] of [[11, 3, 'south'], [11, 19, 'north'], [3, 11, 'east'], [19, 11, 'west']]) B.f('poppy', x0 + a - 2, 1, z0 + b - 1, x0 + a + 2, 1, z0 + b + 1);
+      for (const [a, b, f] of [[8, 4, 'west'], [14, 4, 'east'], [8, 18, 'west'], [14, 18, 'east']]) B.items('spruce_stairs', x0 + a, 1, z0 + b - 1, x0 + a, 1, z0 + b + 1, { facing: f });
+    } else if (i === 2 && j === 2) {
+      // City hall with a dome. The levers beside the door light the lamps.
+      const x1 = x0 + 3, x2 = x0 + 19, z1 = z0 + 5, z2 = z0 + 17, cx = x0 + 11;
+      B.hollow('quartz_block', x1, 1, z1, x2, 10, z2);
+      for (let x = x1 + 2; x <= x2 - 2; x += 3) { B.f('glass', x, 2, z1, x, 8, z1); B.f('glass', x, 2, z2, x, 8, z2); }
+      for (let z = z1 + 3; z <= z2 - 3; z += 3) { B.f('glass', x1, 2, z, x1, 8, z); B.f('glass', x2, 2, z, x2, 8, z); }
+      // Portico: a floor, a roof edged with stairs, and a row of columns
+      B.f('smooth_stone', x1 + 2, 0, z0 + 1, x2 - 2, 9, z1 - 1); B.f(null, x1 + 2, 1, z0 + 1, x2 - 2, 8, z1 - 1);
+      for (let x = x1 + 2; x <= x2 - 2; x += 3) B.f('quartz_block', x, 1, z0 + 1, x, 8, z0 + 1);
+      B.f('quartz_block', x1 + 2, 10, z0 + 1, x2 - 2, 10, z1 - 1);
+      hipStairs(B, 'quartz_stairs', x1 + 2, z0 + 1, x2 - 2, z1 - 1, 10, 1);
+      B.item('dark_oak_door', cx, 1, z1, { facing: 'south' });
+      // Each lever powers the block it is fixed to, which lights the lamps round it
+      for (const s of [-1, 1]) {
+        const lx = cx + 3 * s;
+        B.set('quartz_block', lx, 3, z1); B.set('redstone_lamp', lx - 1, 3, z1); B.set('redstone_lamp', lx + 1, 3, z1); B.set('redstone_lamp', lx, 4, z1);
+        B.item('lever', lx, 3, z1 - 1, { mount: 'wall', facing: 'north' });
+      }
+      [6, 6, 5, 4, 3, 1].forEach((r, k) => B.cyl('prismarine_bricks', cx, z0 + 11, r, 11 + k, 11 + k));
+      B.f('oak_fence', cx, 17, z0 + 11, cx, 21, z0 + 11); B.f('red_wool', cx + 1, 20, z0 + 11, cx + 2, 21, z0 + 11);
+      for (const a of [-5, 0, 5]) for (const b of [-3, 3]) B.set('glowstone', cx + a, 10, z0 + 11 + b);
+      B.f('red_wool', cx - 1, 0, z1 + 1, cx + 1, 0, z2 - 1);
+      B.items('oak_stairs', x1 + 2, 1, z2 - 4, x2 - 2, 1, z2 - 4, { facing: 'south' }); B.f(null, cx - 1, 1, z2 - 4, cx + 1, 1, z2 - 4);
+      B.item('painting', cx, 5, z2 - 1, { facing: 'north', art: 'wasteland' });
+      tree(x0 + 2, z0 + 21, 5); tree(x0 + 20, z0 + 21, 5);
+    } else for (let qi = 0; qi < 2; qi++) for (let qj = 0; qj < 2; qj++) {
+      const lx = x0 + 1 + qi * 11, lz = z0 + 1 + qj * 11, side = qj ? 'south' : 'north';
+      lot[pick(inner ? ['tower', 'tower', 'apartment', 'shop'] : ['house', 'house', 'apartment', 'shop', 'park'])](lx, lz, side);
+    }
+  }
+  // Street lamps on the corners of every block
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) for (const x of [R[i] + 5, R[i + 1] - 1]) for (const z of [R[j] + 5, R[j + 1] - 1]) {
+    let free = true; for (let y = 1; y <= 4; y++) if (get(x, y, z)) free = false;
+    if (free) { B.f('oak_fence', x, 1, z, x, 3, z); B.item('lantern', x, 4, z); }
+  }
+}
+
 const PRESETS = [
  { name: 'Cottage', layer: 1, make: () => make('Cottage', 16, 16, 12, B => {
   const f = B.f;
@@ -477,6 +734,7 @@ const PRESETS = [
   for (let k = 0; k < 4; k++) f('dark_oak_planks', 2, 5 + k, 3 + k, 13, 5 + k, 12 - k);
   for (let k = 0; k < 3; k++) f(null, 3, 5 + k, 4 + k + 1, 12, 5 + k, 11 - k - 1);
   for (let k = 0; k < 3; k++) for (const x of [3, 12]) f('oak_planks', x, 5 + k, 5 + k, x, 5 + k, 10 - k);
+  gableStairs(B, 'dark_oak_stairs', 2, 13, 5, 3, 12, 4);
   f('glowstone', 7, 4, 7, 8, 4, 8);
   f('cobblestone', 7, 0, 12, 8, 0, 14);
   f('oak_leaves', 0, 1, 13, 1, 2, 15); f('oak_leaves', 14, 1, 0, 15, 2, 2);
@@ -620,6 +878,7 @@ const PRESETS = [
   const L = { 7: 1, 8: 2, 9: 3, 10: 4, 11: 6, 12: 8 };
   for (let y = 7; y <= 12; y++) B.f('dark_oak_planks', L[y], y, 1, 16 - L[y], y, 23);
   for (let y = 7; y <= 11; y++) B.f(null, L[y + 1], y, 2, 16 - L[y + 1], y, 22);
+  for (let y = 7; y <= 11; y++) { B.items('dark_oak_stairs', L[y], y, 1, L[y], y, 23, { facing: 'east' }); B.items('dark_oak_stairs', 16 - L[y], y, 1, 16 - L[y], y, 23, { facing: 'west' }); }
   B.f(null, 6, 1, 22, 10, 5, 22); B.f(null, 7, 1, 2, 9, 4, 2);
   B.f('glass', 2, 3, 12, 2, 4, 14); B.f('glass', 14, 3, 12, 14, 4, 14);
   B.f('oak_planks', 3, 4, 3, 13, 4, 9);
@@ -736,6 +995,7 @@ const PRESETS = [
     B.f(null, 0, 10 + k, k + 2, 22, 10 + k, 16 - k);
     B.f('birch_planks', 1, 10 + k, k + 2, 1, 10 + k, 16 - k); B.f('birch_planks', 21, 10 + k, k + 2, 21, 10 + k, 16 - k);
   }
+  gableStairs(B, 'dark_oak_stairs', 0, 22, 10, 0, 18, 9);
   B.f('glass', 1, 12, 9, 1, 13, 9); B.f('glass', 21, 12, 9, 21, 13, 9);
   B.f('bricks', 18, 1, 13, 19, 18, 14); B.f(null, 18, 1, 13, 19, 2, 13); B.f('campfire', 18, 1, 14, 19, 1, 14);
   B.f('spruce_planks', 9, 0, 17, 14, 0, 18); B.f('spruce_planks', 9, 4, 17, 14, 4, 18);
@@ -768,7 +1028,9 @@ const PRESETS = [
   }
   B.f('glass', 20, 8, 23, 20, 10, 23);
   for (let k = 0; k <= 5; k++) B.f('deepslate_tiles', 5 + k, 13 + k, 5 + k, 35 - k, 13 + k, 21 - k);
+  hipStairs(B, 'deepslate_tile_stairs', 5, 5, 35, 21, 13, 5);
   B.pyr('deepslate_tiles', 15, 18, 25, 24, 15);
+  hipStairs(B, 'deepslate_tile_stairs', 15, 18, 25, 24, 15, 3);
   for (const x of [10, 30]) B.f('stone_bricks', x, 13, 12, x + 1, 21, 13);
   for (const [cx, cz] of [[5, 5], [35, 5], [5, 21], [35, 21]]) {
     B.cyl('calcite', cx, cz, 4, 1, 15, true);
@@ -776,6 +1038,7 @@ const PRESETS = [
     const sx = cx < 20 ? -1 : 1, sz = cz < 13 ? -1 : 1;
     B.f('glass', cx + 4 * sx, 8, cz, cx + 4 * sx, 10, cz); B.f('glass', cx, 8, cz + 4 * sz, cx, 10, cz + 4 * sz);
     [5, 4, 3, 2, 1, 0].forEach((r, i) => B.cyl('deepslate_tiles', cx, cz, r, 16 + i, 16 + i));
+    [5, 4, 3, 2, 1].forEach((r, i) => coneStairs(B, 'deepslate_tile_stairs', cx, cz, r, 16 + i));
     B.set('gold_block', cx, 22, cz);
   }
   B.f('smooth_stone', 18, 0, 24, 22, 0, 26);
@@ -803,6 +1066,7 @@ const PRESETS = [
     B.f(null, 0, 10 + k, k + 2, 32, 10 + k, 16 - k);
     B.f('oak_planks', 1, 10 + k, k + 2, 1, 10 + k, 16 - k); B.f('oak_planks', 31, 10 + k, k + 2, 31, 10 + k, 16 - k);
   }
+  gableStairs(B, 'dark_oak_stairs', 0, 32, 10, 0, 18, 9);
   B.f('glass', 31, 13, 9, 31, 14, 9);
   for (const x of [7, 13, 19, 25]) { B.f('dark_oak_log', x, 10, 2, x, 10, 16); B.set('glowstone', x, 10, 9); }
   B.f('stone_bricks', 27, 1, 3, 30, 1, 15); B.f('dark_oak_planks', 28, 2, 6, 28, 2, 12);
@@ -928,6 +1192,7 @@ const PRESETS = [
     B.f(null, cx + 3 * sx, 1, cz + sz, cx + 3 * sx, 2, cz + sz);
     for (const y of [4, 12]) { B.set(null, cx - 3 * sx, y, cz); B.set(null, cx, y, cz - 3 * sz); }
     [4, 3, 2, 1, 0].forEach((r, i) => B.cyl('dark_oak_planks', cx, cz, r, 15 + i, 15 + i));
+    [4, 3, 2, 1].forEach((r, i) => coneStairs(B, 'dark_oak_stairs', cx, cz, r, 15 + i));
     B.set('glowstone', cx, 9, cz);
   }
   B.f(null, 15, 1, 30, 19, 5, 31);
@@ -991,8 +1256,11 @@ const PRESETS = [
   B.f(null, 15, 1, 30, 15, 3, 30); B.f(null, 15, 1, 0, 15, 3, 0);
   B.f(null, 13, 1, 13, 17, 3, 17); B.set('gold_block', 15, 1, 15);
   for (const [x, z] of [[13, 13], [17, 13], [13, 17], [17, 17]]) B.set('lantern', x, 1, z);
- }) }
+ }) },
 
+ { name: 'City with minecart transit', layer: 8, opts: { rel: true, ctr: true, clr: true, keep: true },
+   note: 'Builds round where you stand (121 x 121, 40 high), so stand in the middle of flat open ground. The loop line circles the outer streets with a station in the middle of each side; the north–south and east–west lines cross the centre with a station at each end. Sit in a minecart and press the button on the platform to set off; carts stop by themselves at the next station. Each line starts with one minecart: the loop\'s waits at the north station.',
+   make: () => make('City with minecart transit', 121, 121, 40, city) }
 ];
 
 /* ---------- storage ---------- */
@@ -1001,7 +1269,7 @@ function unrle(o, n) { const a = new Uint16Array(n); let p = 0; for (let i = 0; 
 const pack = () => ({ v: 1, name: S.name, w: S.w, d: S.d, h: S.h, pal: S.pal.map(p => p.st ? [p.id, p.c, p.st] : [p.id, p.c]), data: rle(S.vox), recipe: S.recipe || null, opts: opts() });
 function unpack(j) {
   const w = +j.w, d = +j.d, h = +j.h;
-  if (!(w > 0 && d > 0 && h > 0 && w <= 96 && d <= 96 && h <= 64) || !Array.isArray(j.pal) || !Array.isArray(j.data)) throw Error('Not a design file');
+  if (!(w > 0 && d > 0 && h > 0 && w <= 128 && d <= 128 && h <= 64) || !Array.isArray(j.pal) || !Array.isArray(j.data)) throw Error('Not a design file');
   return { name: String(j.name || 'My building'), w, d, h, pal: ensureBase(j.pal.map(([id, c, st]) => { const e = { id: String(id), c: /^#[0-9a-f]{6,8}$/i.test(c) ? c : '#888888' }; if (st && typeof st === 'object' && KIND[e.id]) e.st = norm(e.id, st); return e; })), vox: unrle(j.data, w * d * h), recipe: Array.isArray(j.recipe) ? j.recipe : null };
 }
 let saveT;
@@ -1011,7 +1279,7 @@ function persist() {
 }
 
 /* ---------- options ---------- */
-const OPT = ['ed', 'fmt', 'what', 'ox', 'oy', 'oz', 'rel', 'merge', 'hollow', 'clr', 'keep'];
+const OPT = ['ed', 'fmt', 'what', 'ox', 'oy', 'oz', 'rel', 'ctr', 'merge', 'hollow', 'clr', 'keep'];
 function opts() { const o = {}; for (const k of OPT) { const e = $(k); o[k] = e.type === 'checkbox' ? e.checked : e.value; } return o; }
 function setOpts(o) { if (!o) return; for (const k of OPT) if (k in o) { const e = $(k); if (e.type === 'checkbox') e.checked = !!o[k]; else e.value = o[k]; } }
 
@@ -1056,7 +1324,16 @@ function icon(k, c) {
     ladder: `<path d="M8 2v28M24 2v28M8 7h16M8 13h16M8 19h16M8 25h16" stroke="${f}" stroke-width="3"/>`,
     facing: `<rect x="3" y="6" width="26" height="23" fill="${f}"/><rect x="3" y="13" width="26" height="2" fill="#0006"/><rect x="14" y="11" width="4" height="6" fill="#ddd"/>`,
     bed: `<rect x="2" y="15" width="28" height="9" fill="${f}"/><rect x="2" y="11" width="9" height="6" fill="#eee"/><rect x="2" y="24" width="3" height="5" fill="#6b4a2a"/><rect x="27" y="24" width="3" height="5" fill="#6b4a2a"/>`,
-    painting: `<rect x="3" y="5" width="26" height="22" fill="#6b4a2a"/><rect x="6" y="8" width="20" height="16" fill="${f}"/><path d="M6 24l7-8 5 5 3-3 5 6z" fill="#3c6a3a"/>`
+    painting: `<rect x="3" y="5" width="26" height="22" fill="#6b4a2a"/><rect x="6" y="8" width="20" height="16" fill="${f}"/><path d="M6 24l7-8 5 5 3-3 5 6z" fill="#3c6a3a"/>`,
+    wire: `<path d="M3 20h26M16 20V6" stroke="${f}" stroke-width="4" fill="none"/><circle cx="16" cy="20" r="4" fill="${f}"/>`,
+    switch: `<rect x="5" y="22" width="22" height="7" fill="#7d7d7d"/><path d="M16 24L22 6" stroke="${f}" stroke-width="3.5"/><rect x="11" y="14" width="10" height="8" fill="${f}"/>`,
+    plate: `<rect x="4" y="23" width="24" height="5" fill="${f}"/>`,
+    repeater: `<rect x="2" y="20" width="28" height="8" fill="${f}"/><rect x="7" y="13" width="4" height="8" fill="#d0281c"/><rect x="21" y="13" width="4" height="8" fill="#d0281c"/>`,
+    comparator: `<rect x="2" y="20" width="28" height="8" fill="${f}"/><rect x="5" y="13" width="4" height="8" fill="#d0281c"/><rect x="23" y="13" width="4" height="8" fill="#d0281c"/><rect x="14" y="11" width="4" height="10" fill="#d0281c"/>`,
+    facing6: `<rect x="3" y="3" width="26" height="26" fill="${f}"/><rect x="9" y="9" width="14" height="14" fill="#0006"/><path d="M16 11v10M12 15l4-4 4 4" stroke="#eee" stroke-width="2" fill="none"/>`,
+    hopper: `<path d="M3 4h26v10l-7 6v8H10v-8l-7-6z" fill="${f}"/><rect x="7" y="6" width="18" height="4" fill="#0007"/>`,
+    rail: `<path d="M9 2v28M23 2v28" stroke="#9aa0a6" stroke-width="2.5"/><path d="M6 6h20M6 12h20M6 18h20M6 24h20" stroke="${f}" stroke-width="2.5"/>`,
+    cart: `<path d="M9 2v28M23 2v28" stroke="#9aa0a6" stroke-width="2" opacity=".6"/><path d="M4 9h24l-3 14H7z" fill="${f}"/><rect x="7" y="11" width="18" height="5" fill="#0005"/>`
   }[k];
   return `<svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true">${body}</svg>`;
 }
@@ -1070,18 +1347,32 @@ const HELP = {
   ladder: 'Facing points away from the wall it is fixed to.',
   facing: 'Facing is the side the front looks out of.',
   bed: 'Facing points from the foot to the pillow. The head is added for you.',
-  painting: 'Facing points away from the wall it hangs on. Java Edition uses the picture chosen here; Bedrock picks one at random.'
+  painting: 'Facing points away from the wall it hangs on. Java Edition uses the picture chosen here; Bedrock picks one at random.',
+  wire: 'Redstone dust joins up with the dust and redstone parts next to it when the commands are made.',
+  switch: 'On a wall, facing points away from the wall. On the floor or ceiling, facing turns it.',
+  plate: 'Gives a signal while something stands on it.',
+  repeater: 'Facing is the direction the signal travels out of it. Delay is in redstone ticks.',
+  comparator: 'Facing is the direction the signal travels out of it.',
+  facing6: 'Facing is the side the front looks out of: the side a piston pushes from, a dispenser fires from or an observer watches.',
+  hopper: 'Facing is the side it passes items out of.',
+  rail: 'Rails join up with the rails next to them, curve at corners and climb towards a rail one block higher. Only plain rails can curve. Put powered rails on or next to a redstone block, or next to a button or lever.',
+  cart: 'A rail with a minecart on it. Choose the kind of rail underneath. The minecart is added after everything else is built.'
 };
 function drawOpts() {
   const e = S.pal[cur - 1], k = e && KIND[e.id], el = $('iopts');
   if (!k) { el.innerHTML = ''; return; }
+  for (const key of KEYS[k]) { const ok = OPTS(k, key); if (key !== 'part' && !ok.includes(IO[key])) IO[key] = ok.includes(DEF[key]) ? DEF[key] : ok[0]; }
   const keys = KEYS[k].filter(x => x !== 'part' && !(k === 'torch' && x === 'facing' && IO.mount !== 'wall'));
   const sel = (key, label, opts) => `<label>${label}<select data-k="${key}">${opts.map(([v, t]) => `<option value="${v}"${IO[key] === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`;
+  const AR = { north: '↑ N', east: '→ E', south: '↓ S', west: '← W', up: 'Up', down: 'Down' };
   el.innerHTML = keys.map(key =>
-    key === 'facing' ? `<div role="group" aria-label="Facing"><span class="hint" style="display:block;margin-bottom:2px">Facing (keys [ and ] turn it)</span><div class="dirs">${['north', 'east', 'south', 'west'].map(d => `<button data-f="${d}" class="${IO.facing === d ? 'on' : ''}">${{ north: '↑ N', east: '→ E', south: '↓ S', west: '← W' }[d]}</button>`).join('')}</div></div>`
+    key === 'facing' ? `<div role="group" aria-label="Facing"><span class="hint" style="display:block;margin-bottom:2px">Facing (keys [ and ] turn it)</span><div class="dirs">${OPTS(k, 'facing').map(d => `<button data-f="${d}" class="${IO.facing === d ? 'on' : ''}">${AR[d]}</button>`).join('')}</div></div>`
     : key === 'half' ? sel('half', 'Position', [['bottom', 'Bottom half'], ['top', 'Top half']])
     : key === 'hinge' ? sel('hinge', 'Hinge', [['left', 'Left'], ['right', 'Right']])
-    : key === 'mount' ? sel('mount', 'Placed', k === 'lantern' ? [['floor', 'On the floor'], ['hanging', 'Hanging']] : [['floor', 'On the floor'], ['wall', 'On a wall']])
+    : key === 'mount' ? sel('mount', 'Placed', k === 'lantern' ? [['floor', 'On the floor'], ['hanging', 'Hanging']] : k === 'switch' ? [['floor', 'On the floor'], ['wall', 'On a wall'], ['ceiling', 'On the ceiling']] : [['floor', 'On the floor'], ['wall', 'On a wall']])
+    : key === 'delay' ? sel('delay', 'Delay', [['1', '1 tick'], ['2', '2 ticks'], ['3', '3 ticks'], ['4', '4 ticks']])
+    : key === 'mode' ? sel('mode', 'Mode', [['compare', 'Compare'], ['subtract', 'Subtract']])
+    : key === 'on' ? sel('on', 'Rail', RAILS.map(r => [r, r.replace(/_/g, ' ')]))
     : sel('art', 'Picture', ARTS.map(a => [a, a.replace(/(\d)/, ' $1')]))).join('') + `<p class="hint">${HELP[k]}</p>`;
 }
 $('iopts').onclick = e => { const b = e.target.closest('button[data-f]'); if (b) { IO.facing = b.dataset.f; drawOpts(); persist(); } };
@@ -1176,12 +1467,26 @@ function drawGrid() {
     const e = S.pal[v - 1];
     if (KIND[e.id]) {
       // Items: an inset square, paler for the second half of doors and beds, with an arrow for facing
-      const st = stOf(e), m = cell * .16;
+      const st = stOf(e) || {}, m = cell * .16, k = KIND[e.id];
       gx.fillStyle = '#2b2d34'; gx.fillRect(x * cell, z * cell, cell, cell);
+      if ((k === 'rail' || k === 'cart') && cell >= 8) {
+        // The rail as it will be laid: a line to each side it joins
+        const sh = railShape(x, layer, z, railId(v)), cx = x * cell + cell / 2, cz = z * cell + cell / 2;
+        gx.strokeStyle = rgba(S.pal[pid(railId(v)) - 1]?.c || e.c); gx.lineWidth = Math.max(2, cell * .22); gx.lineCap = 'round'; gx.beginPath();
+        for (const d of SHAPE_DIRS[sh]) { const [dx, dz] = DIRS[d]; gx.moveTo(cx, cz); gx.lineTo(cx + dx * cell / 2, cz + dz * cell / 2); }
+        gx.stroke(); gx.lineCap = 'butt';
+        if (sh.startsWith('ascending')) { const [dx, dz] = DIRS[sh.slice(10)]; gx.fillStyle = '#fff'; gx.beginPath(); gx.arc(cx + dx * cell * .28, cz + dz * cell * .28, cell * .1, 0, 7); gx.fill(); }
+        if (k === 'cart') { gx.fillStyle = rgba(e.c); gx.fillRect(x * cell + cell * .26, z * cell + cell * .26, cell * .48, cell * .48); }
+        continue;
+      }
       gx.globalAlpha = st.part === 'upper' || st.part === 'head' ? .55 : 1;
       gx.fillStyle = rgba(e.c); gx.fillRect(x * cell + m, z * cell + m, cell - 2 * m, cell - 2 * m);
       gx.globalAlpha = 1;
-      if (st.facing && cell >= 9) {
+      if (st.facing && !DIRS[st.facing] && cell >= 9) {
+        // Up: a dot; down: a ring
+        gx.strokeStyle = gx.fillStyle = '#111'; gx.lineWidth = 2; gx.beginPath(); gx.arc(x * cell + cell / 2, z * cell + cell / 2, cell * .18, 0, 7);
+        st.facing === 'up' ? gx.fill() : gx.stroke();
+      } else if (st.facing && cell >= 9) {
         const [dx, dz] = DIRS[st.facing], cx = x * cell + cell / 2, cz = z * cell + cell / 2, r = cell * .3;
         gx.fillStyle = '#111'; gx.beginPath();
         gx.moveTo(cx + dx * r, cz + dz * r); gx.lineTo(cx - dx * r * .5 - dz * r * .6, cz - dz * r * .5 + dx * r * .6); gx.lineTo(cx - dx * r * .5 + dz * r * .6, cz - dz * r * .5 - dx * r * .6);
@@ -1258,7 +1563,7 @@ const ic = $('iso'), ix = ic.getContext('2d');
 // Boxes (x0,y0,z0,x1,y1,z1 within the cell) for blocks that are not full cubes, or null
 function shapeOf(e) {
   const k = KIND[e.id]; if (!k) return null;
-  const s = stOf(e);
+  const s = stOf(e) || {};
   const side = (dir, t, y0 = 0, y1 = 1) => ({ north: [0, y0, 0, 1, y1, t], south: [0, y0, 1 - t, 1, y1, 1], west: [0, y0, 0, t, y1, 1], east: [1 - t, y0, 0, 1, y1, 1] })[dir];
   const thin = b => { if (b[3] - b[0] === 1) { b[0] = .42; b[3] = .58; } else { b[2] = .42; b[5] = .58; } return b; };
   switch (k) {
@@ -1272,6 +1577,17 @@ function shapeOf(e) {
     case 'facing': return e.id === 'chest' ? [[.06, 0, .06, .94, .88, .94]] : null;
     case 'bed': return [[0, 0, 0, 1, .56, 1]];
     case 'painting': return [side(OPP[s.facing], .07)];
+    case 'wire': return [[.3, 0, .3, .7, .06, .7]];
+    case 'plate': return [[.06, 0, .06, .94, .06, .94]];
+    case 'rail': return [[0, 0, 0, 1, .07, 1]];
+    case 'cart': return [[0, 0, 0, 1, .07, 1], [.12, .1, .12, .88, .7, .88]];
+    case 'repeater': case 'comparator': return [[0, 0, 0, 1, .125, 1]];
+    case 'hopper': return [[0, .62, 0, 1, 1, 1], [.25, .25, .25, .75, .62, .75], [.38, 0, .38, .62, .25, .62]];
+    case 'switch': {
+      const b = e.id === 'lever' ? .2 : .14;
+      if (s.mount === 'wall') { const q = side(OPP[s.facing], b, .35, .65); if (DIRS[s.facing][0]) { q[2] = .35; q[5] = .65; } else { q[0] = .35; q[3] = .65; } return [q]; }
+      return [s.mount === 'ceiling' ? [.35, 1 - b, .35, .65, 1, .65] : [.35, 0, .35, .65, b, .65]];
+    }
   }
   return null;
 }
@@ -1414,7 +1730,8 @@ function plan(merge, hollow) {
   const T = S.vox.map(v => v && att[v - 1] ? 0 : v), I = S.vox.map(v => v && att[v - 1] ? v : 0);
   let C = new Uint16Array(T.length), rest = greedy(T, C, merge);
   const hol = [];
-  if (merge && hollow) {
+  // Very large designs skip the search: it would take too long
+  if (merge && hollow && S.w * S.d * S.h <= 400000) {
     const tried = [];
     for (const cand of hollowCandidates(T)) {
       if (tried.length >= 40) break;
@@ -1463,54 +1780,169 @@ function clearBoxes() {
   }
   return o;
 }
+// Bedrock ids that differ from Java's
+const BE_ID = { oak_door: 'wooden_door', oak_trapdoor: 'trapdoor', cobblestone_stairs: 'stone_stairs', red_bed: 'bed', oak_button: 'wooden_button',
+  oak_pressure_plate: 'wooden_pressure_plate', note_block: 'noteblock', slime_block: 'slime', powered_rail: 'golden_rail' };
+const FD = { down: 0, up: 1, north: 2, south: 3, west: 4, east: 5 };
 // The block as a command argument, with its states, for the chosen edition
 function blockArg(e, ed) {
   let id = e.id;
   const k = KIND[id], s = stOf(e) || {}, f = s.facing, java = ed === 'java';
-  if (!k) return /_leaves$/.test(id) ? id + (java ? '[persistent=true]' : ' ["persistent_bit"=true]') : id;
+  if (!k || !KEYS[k].length) return /_leaves$/.test(id) ? id + (java ? '[persistent=true]' : ' ["persistent_bit"=true]') : java ? id : BE_ID[id] || id;
   if (java) switch (k) {
     case 'stairs': return `${id}[facing=${f},half=${s.half}]`;
     case 'slab': return `${id}[type=${s.half}]`;
     case 'door': return `${id}[facing=${f},half=${s.part},hinge=${s.hinge}]`;
     case 'trapdoor': return `${id}[facing=${f},half=${s.half}]`;
-    case 'torch': return s.mount === 'wall' ? `wall_torch[facing=${f}]` : 'torch';
+    case 'torch': return s.mount === 'wall' ? `${id === 'torch' ? 'wall_torch' : 'redstone_wall_torch'}[facing=${f}]` : id;
     case 'lantern': return `lantern[hanging=${s.mount === 'hanging'}]`;
     case 'bed': return `${id}[facing=${f},part=${s.part}]`;
+    case 'switch': return `${id}[face=${s.mount},facing=${f}]`;
+    // Java gives these the direction their input side faces
+    case 'repeater': return `repeater[facing=${OPP[f]},delay=${s.delay}]`;
+    case 'comparator': return `comparator[facing=${OPP[f]},mode=${s.mode}]`;
     default: return `${id}[facing=${f}]`;
   }
-  const wd = { east: 0, west: 1, south: 2, north: 3 }[f], b = { oak_door: 'wooden_door', oak_trapdoor: 'trapdoor', cobblestone_stairs: 'stone_stairs', red_bed: 'bed' }[id] || id;
+  const wd = { east: 0, west: 1, south: 2, north: 3 }[f], b = BE_ID[id] || id;
   switch (k) {
     case 'stairs': return `${b} ["weirdo_direction"=${wd},"upside_down_bit"=${s.half === 'top'}]`;
     case 'slab': return `${b} ["minecraft:vertical_half"="${s.half}"]`;
     case 'door': return `${b} ["minecraft:cardinal_direction"="${f}","upper_block_bit"=${s.part === 'upper'},"door_hinge_bit"=${s.hinge === 'right'}]`;
     case 'trapdoor': return `${b} ["direction"=${wd},"upside_down_bit"=${s.half === 'top'},"open_bit"=false]`;
-    case 'torch': return `torch ["torch_facing_direction"="${s.mount === 'wall' ? f : 'top'}"]`;
+    case 'torch': return `${b} ["torch_facing_direction"="${s.mount === 'wall' ? f : 'top'}"]`;
     case 'lantern': return `lantern ["hanging"=${s.mount === 'hanging'}]`;
-    case 'ladder': return `ladder ["facing_direction"=${{ north: 2, south: 3, west: 4, east: 5 }[f]}]`;
+    case 'ladder': return `ladder ["facing_direction"=${FD[f]}]`;
     case 'bed': return `bed ["direction"=${{ south: 0, west: 1, north: 2, east: 3 }[f]},"head_piece_bit"=${s.part === 'head'}]`;
+    case 'switch':
+      if (id === 'lever') return `lever ["lever_direction"="${s.mount === 'wall' ? f : (s.mount === 'floor' ? 'up_' : 'down_') + (f === 'north' || f === 'south' ? 'north_south' : 'east_west')}"]`;
+      return `${b} ["facing_direction"=${s.mount === 'wall' ? FD[f] : s.mount === 'floor' ? 1 : 0}]`;
+    case 'repeater': return `unpowered_repeater ["minecraft:cardinal_direction"="${f}","repeater_delay"=${s.delay - 1}]`;
+    case 'comparator': return `unpowered_comparator ["minecraft:cardinal_direction"="${f}","output_subtract_bit"=${s.mode === 'subtract'}]`;
+    case 'facing6':
+      if (id === 'observer') return `observer ["minecraft:facing_direction"="${f}"]`;
+      // Bedrock pistons count their sideways directions the other way round
+      if (/piston/.test(id)) return `${b} ["facing_direction"=${{ down: 0, up: 1, north: 3, south: 2, west: 5, east: 4 }[f]}]`;
+      return `${b} ["facing_direction"=${FD[f]}]`;
+    case 'hopper': return `hopper ["facing_direction"=${FD[f]}]`;
     default: return `${b} ["minecraft:cardinal_direction"="${f}"]`;
   }
+}
+
+/* ---------- rails and redstone dust ---------- */
+const SHAPE_DIRS = { north_south: ['north', 'south'], east_west: ['east', 'west'], ascending_east: ['east', 'west'], ascending_west: ['west', 'east'],
+  ascending_north: ['north', 'south'], ascending_south: ['south', 'north'], south_east: ['south', 'east'], south_west: ['south', 'west'], north_west: ['north', 'west'], north_east: ['north', 'east'] };
+const RAIL_NUM = { north_south: 0, east_west: 1, ascending_east: 2, ascending_west: 3, ascending_north: 4, ascending_south: 5, south_east: 6, south_west: 7, north_west: 8, north_east: 9 };
+const H4 = ['north', 'south', 'east', 'west'];
+// The rail in a cell (a minecart's cell holds the rail it stands on), or null
+function railId(v) {
+  if (!v) return null;
+  const e = S.pal[v - 1], k = KIND[e.id];
+  return k === 'rail' ? e.id : k === 'cart' ? (stOf(e) || {}).on : null;
+}
+// A rail climbs towards a rail one block higher, and otherwise joins the rails
+// beside it or one block lower: straight if it can, else round a corner.
+function railShape(x, y, z, id) {
+  const r = (a, b, c) => !!railId(get(a, b, c)), up = [], flat = [];
+  for (const d of H4) {
+    const [dx, dz] = DIRS[d];
+    if (r(x + dx, y + 1, z + dz)) up.push(d);
+    else if (r(x + dx, y, z + dz) || r(x + dx, y - 1, z + dz)) flat.push(d);
+  }
+  if (up.length) return 'ascending_' + up[0];
+  const has = d => flat.includes(d);
+  if (has('north') && has('south')) return 'north_south';
+  if (has('east') && has('west')) return 'east_west';
+  if (id === 'rail') { const ns = flat.find(d => d === 'north' || d === 'south'), ew = flat.find(d => d === 'east' || d === 'west'); if (ns && ew) return ns + '_' + ew; }
+  return flat[0] === 'east' || flat[0] === 'west' ? 'east_west' : 'north_south';
+}
+// Powered and activator rails that will carry power: next to a redstone block,
+// or joined to one that is, up to 8 rails along.
+function poweredRails() {
+  const P = new Map(), q = [];
+  const kind = i => { const id = railId(S.vox[i]); return id === 'powered_rail' || id === 'activator_rail' ? id : null; };
+  for (let y = 0; y < S.h; y++) for (let z = 0; z < S.d; z++) for (let x = 0; x < S.w; x++) {
+    const i = idx(x, y, z); if (!kind(i)) continue;
+    if ([[0, -1, 0], [0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]].some(([a, b, c]) => { const v = get(x + a, y + b, z + c); return v && S.pal[v - 1].id === 'redstone_block'; })) { P.set(i, 8); q.push([x, y, z]); }
+  }
+  while (q.length) {
+    const [x, y, z] = q.shift(), i = idx(x, y, z), n = P.get(i);
+    if (!n) continue;
+    for (const d of SHAPE_DIRS[railShape(x, y, z, kind(i))]) for (const b of [0, 1, -1]) {
+      const [dx, dz] = DIRS[d], a = x + dx, c = z + dz, yy = y + b;
+      if (!inb(a, yy, c)) continue;
+      const j = idx(a, yy, c);
+      if (kind(j) === kind(i) && !P.has(j)) { P.set(j, n - 1); q.push([a, yy, c]); }
+    }
+  }
+  return P;
+}
+// Java draws dust as a line only towards what it joins; a lone piece is a cross.
+const DUST_JOINS = new Set(['redstone_wire', 'redstone_torch', 'lever', 'stone_button', 'oak_button', 'stone_pressure_plate', 'oak_pressure_plate', 'redstone_block', 'target', 'observer', 'comparator', 'detector_rail']);
+function dustArg(x, y, z) {
+  const solid = v => v && !KIND[S.pal[v - 1].id] && !isClear(v) && !/leaves|water|lava/.test(S.pal[v - 1].id);
+  const dust = v => v && S.pal[v - 1].id === 'redstone_wire', s = {};
+  for (const d of H4) {
+    const [dx, dz] = DIRS[d], v = get(x + dx, y, z + dz), e = v && S.pal[v - 1];
+    s[d] = e && (DUST_JOINS.has(e.id) || (e.id === 'repeater' && !!DIRS[(stOf(e) || {}).facing] && (DIRS[stOf(e).facing][0] !== 0) === (dx !== 0))) ? 'side'
+      : dust(get(x + dx, y + 1, z + dz)) && solid(v) && !solid(get(x, y + 1, z)) ? 'up'
+      : dust(get(x + dx, y - 1, z + dz)) && !solid(v) ? 'side' : 'none';
+  }
+  const on = H4.filter(d => s[d] !== 'none');
+  if (!on.length) for (const d of H4) s[d] = 'side';
+  else if (on.length === 1) s[OPP[on[0]]] = 'side';
+  return `redstone_wire[east=${s.east},north=${s.north},south=${s.south},west=${s.west}]`;
+}
+// The argument for one cell of a rail, minecart or dust
+function autoArg(e, ed, x, y, z, P) {
+  const k = KIND[e.id], java = ed === 'java';
+  if (k === 'wire') return java ? dustArg(x, y, z) : 'redstone_wire';
+  const id = k === 'cart' ? stOf(e).on : e.id, sh = railShape(x, y, z, id), pw = id === 'powered_rail' || id === 'activator_rail', on = pw && P.has(idx(x, y, z));
+  if (java) return `${id}[shape=${sh}${pw ? ',powered=' + on : ''}]`;
+  return id === 'rail' ? `rail ["rail_direction"=${RAIL_NUM[sh]}]` : `${BE_ID[id] || id} ["rail_direction"=${RAIL_NUM[sh]},"rail_data_bit"=${on}]`;
 }
 function commands() {
   const o = opts(), rel = o.rel;
   const X = +o.ox || 0, Y = +o.oy || 0, Z = +o.oz || 0;
-  const c1 = (n, base) => rel ? (n ? '~' + n : '~') : String(base + n);
-  const at = (x, y, z) => `${c1(x, X)} ${c1(y, Y)} ${c1(z, Z)}`;
-  const xz = (x, z) => `${c1(x, X)} ${c1(z, Z)}`;
   const list = [], { w, d, h } = S, tag = 'build_' + slug().slice(0, 20);
+  // With "middle where I stand", the grid is shifted half its size west and north
+  const cx = rel && o.ctr ? -Math.floor(w / 2) : 0, cz = rel && o.ctr ? -Math.floor(d / 2) : 0;
+  const c1 = (n, base, off) => rel ? (n + off ? '~' + (n + off) : '~') : String(base + n);
+  const at = (x, y, z) => `${c1(x, X, cx)} ${c1(y, Y, 0)} ${c1(z, Z, cz)}`;
+  const xz = (x, z) => `${c1(x, X, cx)} ${c1(z, Z, cz)}`;
   if (o.keep) list.push(o.ed === 'java' ? `forceload add ${xz(0, 0)} ${xz(w - 1, d - 1)}` : `tickingarea add ${at(0, 0, 0)} ${at(w - 1, h - 1, d - 1)} ${tag}`);
   if (o.what === 'clear' || o.clr) {
-    // Paintings are entities, so filling with air does not remove them
-    list.push(`kill @e[type=painting,${rel ? '' : `x=${X},y=${Y},z=${Z},`}dx=${w - 1},dy=${h - 1},dz=${d - 1}]`);
+    // Paintings and minecarts are entities, so filling with air does not remove them
+    for (const t of ['painting', 'minecart']) {
+      const k = `kill @e[type=${t},${rel ? '' : `x=${X},y=${Y},z=${Z},`}dx=${w - 1},dy=${h - 1},dz=${d - 1}]`;
+      list.push(rel && (cx || cz) ? `execute positioned ${at(0, 0, 0)} run ${k}` : k);
+    }
     for (const [a, b, c, a2, b2, c2] of clearBoxes()) list.push(`fill ${at(a, b, c)} ${at(a2, b2, c2)} air`);
   }
+  const late = [];
+  let P = null;
   if (o.what === 'build') for (const [op, v, a, b, c, a2, b2, c2, dx, dy, dz] of plan(o.merge, o.hollow)) {
-    const e = v ? S.pal[v - 1] : null;
-    if (e && KIND[e.id] === 'painting') {
+    const e = v ? S.pal[v - 1] : null, k = e && KIND[e.id];
+    if (k === 'painting') {
       const f = stOf(e).facing;
       for (let y = b; y <= b2; y++) for (let z = c; z <= c2; z++) for (let x = a; x <= a2; x++)
         list.push(o.ed === 'java' ? `summon painting ${at(x, y, z)} {facing:${{ south: 0, west: 1, north: 2, east: 3 }[f]}b,variant:"minecraft:${stOf(e).art}"}`
           : `summon painting ${at(x, y, z)} ${{ south: 0, west: 90, north: 180, east: -90 }[f]} 0`);
+      continue;
+    }
+    if (op === 'fill' && AUTO.has(k)) {
+      // Each cell gets its own shape; cells that come out the same are merged again
+      P = P || poweredRails();
+      const runs = [], open = new Map();
+      for (let y = b; y <= b2; y++) for (let z = c; z <= c2; z++) for (let x = a; x <= a2;) {
+        const g = autoArg(e, o.ed, x, y, z, P); let x2 = x;
+        while (x2 < a2 && autoArg(e, o.ed, x2 + 1, y, z, P) === g) x2++;
+        const key = g + '|' + x + '|' + x2 + '|' + y, prev = open.get(key);
+        if (prev && prev[5] === z - 1) prev[5] = z; else { const r = [g, x, y, z, x2, z]; open.set(key, r); runs.push(r); }
+        x = x2 + 1;
+      }
+      for (const [g, x1, y, z1, x2, z2] of runs) list.push(x1 === x2 && z1 === z2 ? `setblock ${at(x1, y, z1)} ${g}` : `fill ${at(x1, y, z1)} ${at(x2, y, z2)} ${g}`);
+      if (k === 'cart') for (let y = b; y <= b2; y++) for (let z = c; z <= c2; z++) for (let x = a; x <= a2; x++)
+        if (get(x, y, z) === v) late.push(`summon minecart ${c1(x + .5, X, cx)} ${c1(y, Y, 0)} ${c1(z + .5, Z, cz)}`);
       continue;
     }
     const id = e ? blockArg(e, o.ed) : 'air';
@@ -1518,6 +1950,7 @@ function commands() {
       : op === 'hollow' ? `fill ${at(a, b, c)} ${at(a2, b2, c2)} ${id} hollow`
       : a === a2 && b === b2 && c === c2 ? `setblock ${at(a, b, c)} ${id}` : `fill ${at(a, b, c)} ${at(a2, b2, c2)} ${id}`);
   }
+  list.push(...late);
   if (o.keep) list.push(o.ed === 'java' ? `forceload remove ${xz(0, 0)} ${xz(w - 1, d - 1)}` : `tickingarea remove ${tag}`);
   return list;
 }
@@ -1543,6 +1976,7 @@ function drawOut() {
   $('nblk').textContent = n.toLocaleString();
   $('origin').style.opacity = $('rel').checked ? .4 : 1;
   for (const k of ['ox', 'oy', 'oz']) $(k).disabled = $('rel').checked;
+  $('ctr').disabled = !$('rel').checked; $('ctrl').style.opacity = $('rel').checked ? 1 : .4;
   const rows = [...counts].sort((a, b) => b[1] - a[1]), max = rows[0]?.[1] || 1;
   $('mats').innerHTML = rows.length ? rows.map(([v, c]) => {
     const st = Math.floor(c / 64), r = c % 64;
@@ -1592,7 +2026,7 @@ $('load').onchange = async e => {
 /* ---------- design settings ---------- */
 $('name').oninput = e => { S.name = e.target.value; drawOut(); persist(); };
 function resize(w, d, h) {
-  w = Math.max(1, Math.min(96, w | 0)); d = Math.max(1, Math.min(96, d | 0)); h = Math.max(1, Math.min(64, h | 0));
+  w = Math.max(1, Math.min(128, w | 0)); d = Math.max(1, Math.min(128, d | 0)); h = Math.max(1, Math.min(64, h | 0));
   const n = new Uint16Array(w * d * h);
   for (let y = 0; y < Math.min(h, S.h); y++) for (let z = 0; z < Math.min(d, S.d); z++) for (let x = 0; x < Math.min(w, S.w); x++) n[x + z * w + y * w * d] = get(x, y, z);
   S.w = w; S.d = d; S.h = h; S.vox = n; layer = Math.min(layer, h - 1);
@@ -1603,7 +2037,7 @@ $('ncancel').onclick = () => $('dlg').close();
 $('nok').onclick = () => {
   snap();
   const pal = S.pal;
-  S = blank(Math.max(1, Math.min(96, +$('nw').value | 0)), Math.max(1, Math.min(96, +$('nd').value | 0)), Math.max(1, Math.min(64, +$('nh').value | 0)), 'My building');
+  S = blank(Math.max(1, Math.min(128, +$('nw').value | 0)), Math.max(1, Math.min(128, +$('nd').value | 0)), Math.max(1, Math.min(64, +$('nh').value | 0)), 'My building');
   S.pal = pal; layer = 0; $('dlg').close(); changed(true);
 };
 
@@ -1618,10 +2052,34 @@ $('flip').onclick = () => {
   for (let y = 0; y < S.h; y++) for (let z = 0; z < S.d; z++) for (let x = 0; x < S.w; x++) { const v = S.vox[idx(x, y, z)]; n[idx(S.w - 1 - x, y, z)] = v ? f(v) : 0; }
   S.vox = n; changed(true); toast('Flipped east–west');
 };
+// Turn the whole design a quarter turn seen from above. Width and depth swap,
+// and stairs, doors, beds and other items turn their facing with it.
+function rotateDesign(cw) {
+  snap();
+  const { w, d, h } = S, n = new Uint16Array(S.vox.length), map = new Map();
+  const turn = f => cw ? CW[f] : OPP[CW[f]];
+  const f = v => {
+    if (!map.has(v)) {
+      const e = S.pal[v - 1];
+      map.set(v, e && e.st && CW[e.st.facing] ? variant(e.id, { ...e.st, facing: turn(e.st.facing) }) : v);
+    }
+    return map.get(v);
+  };
+  for (let y = 0; y < h; y++) for (let z = 0; z < d; z++) for (let x = 0; x < w; x++) {
+    const v = S.vox[idx(x, y, z)]; if (!v) continue;
+    const nx = cw ? d - 1 - z : z, nz = cw ? x : w - 1 - x;
+    n[nx + nz * d + y * d * w] = f(v);
+  }
+  S.w = d; S.d = w; S.vox = n; changed(true);
+  toast('Rotated ' + (cw ? 'clockwise' : 'anticlockwise') + ': now ' + S.w + ' wide and ' + S.d + ' deep');
+}
+$('rcw').onclick = () => rotateDesign(true);
+$('rccw').onclick = () => rotateDesign(false);
 $('exb').onclick = () => {
   const p = PRESETS[+$('ex').value];
   snap(); p.make(); layer = Math.min(p.layer || 0, S.h - 1);
   if (p.origin) { setOpts({ rel: false, ox: p.origin[0], oy: p.origin[1], oz: p.origin[2] }); }
+  if (p.opts) setOpts(p.opts);
   changed(true);
   exNote();
   toast('Loaded ' + p.name + (p.origin ? `: placed at X ${p.origin[0]}, Y ${p.origin[1]}, Z ${p.origin[2]} like the Python script` : '') + '. Undo brings back your previous design.');
@@ -1636,7 +2094,7 @@ addEventListener('keydown', e => {
   if (e.key === 'PageUp') { e.preventDefault(); setLayer(layer + 1); return; }
   if (e.key === 'PageDown') { e.preventDefault(); setLayer(layer - 1); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  if (e.key === ']' || e.key === '[') { IO.facing = e.key === ']' ? CW[IO.facing] : OPP[CW[IO.facing]]; drawOpts(); persist(); return; }
+  if (e.key === ']' || e.key === '[') { const f = CW[IO.facing] ? IO.facing : 'west'; IO.facing = e.key === ']' ? CW[f] : OPP[CW[f]]; drawOpts(); persist(); return; }
   const t = TOOLS.find(t => t[2] === k); if (t) { tool = t[0]; drawTools(); }
 });
 
