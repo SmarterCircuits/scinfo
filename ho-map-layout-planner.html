@@ -1,0 +1,729 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HO map layout planner</title>
+<meta name="description" content="Plan an HO scale layout over satellite imagery at 1:87.1, tracing real railway lines with NMRA track.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1411);--ink:light-dark(#17201a,#e6ebe5);--mute:light-dark(#56625a,#a2ada5);--line:light-dark(#d8ded8,#29332c);--panel:light-dark(#f1f4f0,#171f1a);--band:#1c3a29;--acc:#c8372d;--accink:#fff}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0}html{scrollbar-gutter:stable}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+header{background:var(--band);color:#eef4ec;padding:14px max(3vw,16px);display:flex;flex-wrap:wrap;gap:4px 18px;align-items:baseline}
+h1{font:700 32px/1.05 "Barlow Condensed",Barlow,sans-serif;margin:0}
+header p{margin:0;color:#c6d6c6}
+main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:22px;padding:16px max(3vw,16px) 40px;max-width:1800px;margin:0 auto}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+h2{font:700 30px/1.05 "Barlow Condensed",Barlow,sans-serif;margin:0}
+h3{font:600 17px/1.3 Barlow,sans-serif;margin:0 0 8px}
+.cap{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin-bottom:8px}.cap span{color:var(--mute)}
+.bar{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.wrap{position:relative;border-radius:10px;background:#1a1612;overflow:hidden}
+#plan{display:block;width:100%;height:clamp(340px,72vh,1000px);touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;outline-offset:-3px}
+#plan.arm{cursor:crosshair}#plan [data-id]{cursor:pointer}#plan.arm [data-id]{cursor:crosshair}
+#hint{position:absolute;left:10px;right:10px;bottom:34px;margin:0 auto;width:fit-content;max-width:calc(100% - 20px);background:rgba(15,20,17,.86);color:#fff;padding:7px 12px;border-radius:8px;font-size:15px;pointer-events:none}
+#hint:empty{display:none}
+button.go[aria-pressed=true]{background:var(--band);border-color:var(--band)}
+#attr{position:absolute;right:0;bottom:0;background:rgba(15,20,17,.72);color:#e6ebe5;font-size:12px;line-height:1.4;padding:2px 8px;border-radius:6px 0 0 0;max-width:70%}#attr a{color:inherit}
+#scale{position:absolute;left:10px;bottom:8px;color:#fff;font-size:13px;line-height:1.2;pointer-events:none;text-shadow:0 0 3px #000,0 0 3px #000}#scale i{display:block;height:6px;border:2px solid #fff;border-top:0;box-shadow:0 1px 2px #000;margin-top:2px}
+.key{display:grid;gap:4px;font-size:14px;color:var(--mute)}.key span{display:flex;align-items:center;gap:8px}.key i{width:28px;border-top:3px solid #ff4fd8}.key i.old{border-top:3px dashed #ffb020}
+#found{display:grid;gap:6px;margin-top:6px}#found button{text-align:left;font-weight:500}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:1px;margin-top:12px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.stats div{background:var(--bg);padding:9px 12px}.stats b{display:block;font:700 26px/1.05 "Barlow Condensed",Barlow,sans-serif}.stats small{font-size:16px;color:var(--mute);margin-left:3px}.stats span{color:var(--mute);font-size:14px}
+.checks{margin-top:18px}.checks ul{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-height:300px;overflow-y:auto}.checks button{width:100%;text-align:left;font-weight:500;border-color:var(--acc)}
+.note{color:var(--mute);font-size:14px;max-width:86ch;margin:14px 0 0}.note a{color:inherit}
+aside{background:var(--panel);border-radius:12px;padding:14px;align-self:start}
+.tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-bottom:14px}.tabs button{padding:8px 4px}
+.tabs [aria-selected=true],button[aria-pressed=true]{background:var(--band);color:#fff;border-color:var(--band)}
+.pane{display:grid;gap:14px}
+label,legend{font-weight:600;display:block;margin-bottom:4px;font-size:15px}
+fieldset{border:0;margin:0;padding:0}.p2{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:end}.p4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;align-items:end}
+.row{display:flex;gap:8px}
+input:not([type=range],[type=checkbox]),select,textarea{font:16px Barlow,system-ui,sans-serif;width:100%;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+input[type=range]{width:100%;accent-color:var(--acc);min-height:28px;margin:0}
+button{font:600 15px/1.25 Barlow,system-ui,sans-serif;min-height:44px;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button.go{background:var(--acc);color:var(--accink);border-color:var(--acc)}button:hover{filter:brightness(1.07)}button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid #e8b931;outline-offset:2px}
+.chk{display:flex;align-items:center;gap:10px;font-weight:500;margin:0;min-height:36px}.chk input{width:20px;height:20px;accent-color:var(--acc);flex:none}
+.kits{display:grid;gap:5px;max-height:340px;overflow-y:auto;padding:3px;margin:0 -3px}.kits button{text-align:left;display:grid;font-weight:600}.kits small{font-weight:400;font-size:14px;color:var(--mute)}.kits [aria-pressed=true] small{color:#d5e2d5}
+.sub{color:var(--mute);font-size:14px;margin:0}
+#msg{min-height:1.4em;color:var(--mute);margin:8px 0 0;font-size:15px}
+hr{border:0;border-top:1px solid var(--line);margin:2px 0;width:100%}
+.sv{display:flex;gap:6px;margin-top:6px}.sv button:first-child{flex:1;text-align:left}
+</style>
+</head>
+<body>
+<header><h1>HO map layout planner</h1><p>Lay HO track over satellite imagery at 1:87.1, following the real railway.</p></header>
+<main>
+<section>
+<div class="cap"><h2 id="name">Layout</h2><span id="sub"></span></div>
+<div class="bar" role="toolbar" aria-label="Edit">
+<button id="undo" type="button">Undo</button><button id="redo" type="button">Redo</button>
+<button id="rotl" type="button" aria-label="Rotate left 15 degrees">Rotate −15°</button><button id="rotr" type="button" aria-label="Rotate right 15 degrees">Rotate +15°</button>
+<button id="dup" type="button">Duplicate</button><button id="del" type="button">Delete</button>
+<button id="zout" type="button" aria-label="Zoom out">−</button><button id="zin" type="button" aria-label="Zoom in">+</button><button id="fit" type="button">Fit</button>
+</div>
+<div class="wrap" id="wrap"><svg id="plan" xmlns="http://www.w3.org/2000/svg" tabindex="0" role="application" aria-label="Layout plan editor"></svg><div id="hint" aria-live="polite"></div><div id="scale"></div><div id="attr"></div></div>
+<p id="msg" aria-live="polite"></p>
+<div class="stats" id="stats"></div>
+<div class="checks"><h3 id="chkh">Checks</h3><ul id="chk"></ul></div>
+<p class="note">The map is drawn so that 1 in on the table is 87.1 in on the ground (NMRA HO, 3.5 mm to the foot). Imagery can sit a few metres off its true position, and railway lines from OpenStreetMap are only as good as whoever drew them, so trust the picture over the line where they differ. Place searches go to OpenStreetMap, and imagery and railway lines are requested for the area you look at.</p>
+<p class="note">Turnouts follow <a href="https://www.nmra.com/index-nmra-standards-and-recommended-practices" target="_blank" rel="noopener">NMRA</a> RP-12.31, curve radii and minimums RP-11, track centres RP-7.1 and RP-7.2, clearance to buildings RP-7.1 (straight track). NMRA sets no section lengths, so straights and curve angles can be any size, and the 1 in of track ahead of the points is this page's allowance. Commercial turnouts differ from the NMRA tables. Kit sizes are the overall sizes in Walthers and dealer listings; some kits may be out of production, so measure yours before you cut the plaster.</p>
+</section>
+<aside>
+<div class="tabs" role="tablist"><button type="button" role="tab" data-tab="map">Map</button><button type="button" role="tab" data-tab="room">Table</button><button type="button" role="tab" data-tab="add">Add</button><button type="button" role="tab" data-tab="sel">Edit</button><button type="button" role="tab" data-tab="file">File</button></div>
+
+<div class="pane" id="p-map">
+<form id="find"><label for="q">Find a place</label><div class="row"><input type="text" id="q" autocomplete="off" spellcheck="false" placeholder="Town, address or lat, long"><button class="go" type="submit">Go</button></div><p class="sub" style="margin-top:4px">A full Google Maps link works too.</p><div id="found"></div></form>
+<fieldset><legend>Place the table on the map</legend><div class="p2"><button type="button" id="here">Put table in this view</button><button type="button" data-arm="slide">Slide the map</button><button type="button" data-arm="level">Turn map to a line</button><div><label for="m-rot">Map turned, °</label><input type="number" id="m-rot" step="any" min="-360" max="360"></div></div>
+<label class="chk" style="margin-top:6px"><input type="checkbox" id="keep" checked> Track and buildings move with the map</label></fieldset>
+<div><label for="m-k">Map size</label><select id="m-k"><option value="1">True HO scale, 1:87.1</option><option value=".75">75% (compressed)</option><option value=".5">50% (compressed)</option><option value=".333">33% (compressed)</option><option value=".25">25% (compressed)</option></select></div>
+<hr>
+<fieldset><legend>Real railway lines</legend><div class="p2"><button type="button" id="rails">Load lines in view</button><button type="button" data-arm="measure">Measure</button></div>
+<label class="chk"><input type="checkbox" id="m-rail"> Show railway lines</label><div class="key"><span><i></i>In use</span><span><i class="old"></i>Abandoned, disused or removed</span></div></fieldset>
+<hr>
+<div><label for="m-src">Imagery</label><select id="m-src"></select></div>
+<div id="m-urlbox" hidden><label for="m-url">Tile address</label><input type="text" id="m-url" spellcheck="false" autocomplete="off" placeholder="https://…/{z}/{x}/{y}.jpg"></div>
+<div><label for="m-op">Map brightness</label><input type="range" id="m-op" min="10" max="100"></div>
+<div><label for="m-top">Track solidity</label><input type="range" id="m-top" min="15" max="100"></div>
+</div>
+
+<div class="pane" id="p-file" hidden>
+<div><label for="svname">Save this layout as</label><div class="row"><input type="text" id="svname" maxlength="60" autocomplete="off"><button id="save" type="button">Save</button></div><p class="sub" style="margin-top:4px">Saves stay in this browser. Copy the layout file to keep one elsewhere.</p><div id="saved"></div></div>
+<div class="p2"><button id="copyplan" type="button">Copy parts list</button><button id="copysvg" type="button">Copy SVG</button><button id="copyjson" type="button">Copy layout file</button><button id="loadjson" type="button">Paste layout file</button></div>
+<p class="sub">Layout files from the HO layout generator load here too.</p>
+<div id="imp" hidden><label for="impt-o">Layout file</label><textarea id="impt-o" rows="4"></textarea><button id="impgo" type="button">Load it</button></div>
+<div class="p2"><label class="chk"><input type="checkbox" id="labels" checked> Names</label><label class="chk"><input type="checkbox" id="grid"> 1 ft grid</label></div>
+<button type="button" id="clear">Clear everything on the table</button>
+</div>
+
+<div class="pane" id="p-room" hidden>
+<fieldset><legend>Table or room size</legend><div class="p4"><div><label for="wf">Width ft</label><input type="number" id="wf" min="1" max="60"></div><div><label for="wi">in</label><input type="number" id="wi" min="0" max="11.75" step=".25"></div><div><label for="hf">Depth ft</label><input type="number" id="hf" min="1" max="60"></div><div><label for="hi">in</label><input type="number" id="hi" min="0" max="11.75" step=".25"></div></div></fieldset>
+<div><label for="shape">Start from a shape</label><select id="shape"><option value="">Choose a table shape</option><option value="4x8">4 × 8 ft table</option><option value="5x9">5 × 9 ft table</option><option value="2x8">2 × 8 ft shelf</option><option value="full">Whole room, no cutouts</option><option value="L">L shape</option><option value="U">U shape</option><option value="O">Around the walls, open centre</option><option value="G">Around the walls with a doorway</option><option value="E">Around the walls with a peninsula</option></select></div>
+<button type="button" id="fittab">Fit table around the track</button>
+<div><label for="cls">Largest equipment (NMRA RP-11 class)</label><select id="cls"></select></div>
+<div><label for="era">Era (sets track centres)</label><select id="era"></select></div>
+<fieldset><legend>Areas without layout</legend><p class="sub">Aisles, doors, closets, pillars. The table is whatever is left.</p><div class="p2" style="margin-top:8px"><button type="button" data-arm="zone">Draw an area</button><button type="button" id="z-add">Add 3 × 2 ft</button></div><div id="zlist"></div></fieldset>
+<p class="sub">Drag a corner or an edge of a selected area to reshape it. Use “Add corner” under Edit for angled walls.</p>
+</div>
+
+<div class="pane" id="p-add" hidden>
+<fieldset><legend>Follow the real track</legend><div class="p2"><button class="go" type="button" data-arm="trace">Trace by clicking</button><button type="button" data-arm="follow">Follow a line</button></div><p class="sub" style="margin-top:6px">Trace fits smooth curves through your clicks. Follow lays track along a loaded railway line in one go.</p></fieldset>
+<hr>
+<fieldset><legend>Track pieces</legend>
+<div class="p2"><div><label for="a-L">Straight length, in</label><input type="number" id="a-L" min=".25" max="96" step=".25" value="9"></div><button type="button" data-arm="s">Straight</button>
+<div><label for="a-R">Curve radius</label><input type="number" id="a-R" min="4" max="2000" step="any" value="22" list="radii"><datalist id="radii"></datalist></div><div><label for="a-A">Curve angle, °</label><input type="number" id="a-A" min="1" max="180" step=".5" value="30"></div>
+<button type="button" data-arm="cl">Curve left</button><button type="button" data-arm="cr">Curve right</button>
+<div><label for="a-N">Turnout frog</label><select id="a-N"></select></div><div><label for="a-X">Crossing angle, °</label><input type="number" id="a-X" min="10" max="90" step="1" value="90"></div>
+<button type="button" data-arm="wl">Turnout left</button><button type="button" data-arm="wr">Turnout right</button>
+<button type="button" data-arm="x">Crossing</button><button type="button" data-arm="join">Join two ends</button><button type="button" data-arm="cut">Cut track</button></div></fieldset>
+<hr>
+<fieldset><legend>Roads and scenery</legend><div class="p2"><button type="button" data-arm="road">Road</button><button type="button" data-arm="tree">Tree</button><button type="button" data-arm="con">Conifer</button><button type="button" data-arm="wood">Paint woods</button><button type="button" data-arm="field">Field</button><button type="button" data-arm="pond">Pond</button><button type="button" data-arm="lot">Gravel lot</button><button type="button" data-arm="plat">Platform</button><button type="button" data-arm="car">Freight car</button><button type="button" data-arm="loco">Locomotive</button></div></fieldset>
+<hr>
+<fieldset><legend>Buildings</legend><div class="p2"><input type="text" id="kq" placeholder="Search kits" aria-label="Search kits" autocomplete="off"><select id="kg" aria-label="Kit type"></select></div><div class="kits" id="kits" style="margin-top:8px"></div>
+<label style="margin-top:10px">Other kit or scratchbuilt</label><div class="p2"><input type="text" id="own-n" aria-label="Building name" placeholder="Name" maxlength="60"><button type="button" data-arm="own">Place it</button><div><label for="own-w">Width, in</label><input type="number" id="own-w" min=".5" max="60" step=".125" value="6"></div><div><label for="own-d">Depth, in</label><input type="number" id="own-d" min=".5" max="60" step=".125" value="4"></div></div></fieldset>
+</div>
+
+<div class="pane" id="p-sel" hidden><div class="pane" id="props"></div></div>
+</aside>
+</main>
+<script>
+{
+// ---------- NMRA data (HO) ----------
+// RP-12.31 (Feb 2015), straight switch turnouts, inches:
+// frog: [switch rail length, heel angle deg, lead, curved closure rail length, closure radius, frog angle deg, toe, heel, PF to intersection of centrelines]
+const RP12={4:[1.945,3.095,5.156,2.711,13.925,14.250,.552,.666,2.596],5:[1.918,3.138,5.833,3.354,23.198,11.421,.603,.781,3.245],6:[1.932,3.115,6.511,3.959,35.379,9.527,.654,.896,3.894],
+  7:[2.922,2.060,8.514,4.814,45.132,8.171,.809,1.045,4.543],8:[3.021,1.992,9.324,5.446,60.469,7.153,.883,1.137,5.192],9:[3.025,1.990,9.910,5.825,76.373,6.360,1.084,1.378,5.841],10:[3.182,1.892,10.794,6.521,97.475,5.725,1.112,1.447,6.490]};
+const FRONT=1,GAUGE=.65;
+// RP-11 (Mar 2018), locomotive-hauled classes: [class, minimum radius, minimum frog, longest equipment]
+const RP11=[['E',14,4,'Old-time, 36–40 ft cars'],['F',16.5,5,'40 ft diesels and cars'],['G',18,5,'45 ft diesels, 50 ft cars'],['H',20,5,'50 ft diesels, 60 ft cars'],['I',22,5,'55 ft diesels, 65 ft passenger'],
+  ['J',23,6,'60 ft diesels, 60 ft passenger'],['K',24.5,6,'65 ft passenger cars'],['L',26.5,6,'60 ft six-axle, 70 ft passenger'],['M',29.5,6,'65 ft six-axle, 75 ft passenger'],['N',32,6,'70 ft six-axle, 80 ft passenger'],['O',36,6,'All diesels, 85 ft passenger'],['P',40,7,'All passenger and freight cars'],['Q',44,8,'Everything']];
+const RADII=RP11.map(c=>c[1]),WIDE=[...RADII,48,54,60,72,84,96,120,150,200];
+// RP-7.1 tangent track centres and clearance to structures (G); RP-7.2 centres by inner radius
+const ERAS={old:['Before 1920',1.656,.76,[1.75,1.844,1.938,2.031,2.094,2.188,2.281,2.344,2.406]],classic:['1920 to 1969',1.781,.83,[1.969,2.125,2.281,2.469,2.594,2.75,2.906,3.031,3.156]],modern:['1969 and later',1.938,.83,[2.063,2.188,2.313,2.438,2.563,2.656,2.781,2.875,2.969]]};
+const CRAD=[157.94,79.06,52.78,39.69,31.84,26.63,22.91,20.16,18];
+function centres(era,r){const e=ERAS[era];if(!r||r>CRAD[0])return e[1];let i=CRAD.findIndex(q=>q<=r+.01);if(i<0)i=8;return e[3][i]}
+
+// ---------- structure kits: [part, name, along front, depth, group, shape] sizes in inches as listed by the maker or a dealer ----------
+const KITS=[
+['933-3533','Golden Valley Freight House',8.375,3.375,'ind','gable'],['933-2954','Brick Freight House',9.75,9.375,'ind','flat'],['933-3009','Water Street Freight Terminal',20.5,6.25,'ind','flat'],
+['933-4047','Prairie Co-Op Elevator',7.25,5.125,'ind','gable'],['933-3036','Farmers Cooperative Rural Grain Elevator',8.875,7.25,'ind','gable'],['933-3022','ADM Concrete Grain Elevator',13.5,9,'ind','elevator'],['933-2942','Modern Grain Head House with Silos',9.5,5,'ind','elevator'],['933-3123','Big Grain Storage Bin',5.5,5.5,'ind','round'],
+['933-3061','Sunrise Feed Mill',15.125,4,'ind','flat'],['933-3026','Red Wing Milling Co.',11,8,'ind','flat'],['933-3017','New River Mining Co. (main building)',12.5,9,'ind','gable'],['933-3062','Glacier Gravel Co.',11,9.375,'ind','flat'],['933-3019','Medusa Cement Co.',9,7,'ind','elevator'],
+['933-3006','Interstate Fuel & Oil (loading rack)',7,5.75,'ind','tanks'],['933-3057','Walton & Sons Lumber (main building)',9,9,'ind','gable'],['933-3059','Planing Mill (mill)',8,6,'ind','gable'],['933-2915','Magic Pan Bakery',16,8,'ind','flat'],['933-4042','Central Beverage Distributors',15.9375,8,'ind','flat'],
+['933-3016','Allied Rail Rebuilders',10,10,'ind','flat'],['933-3091','Peterson Tool Specialties',19.125,11.875,'ind','flat'],['933-4020','Industry Office',6.25,4.75,'ind','flat'],['933-4175','Small Substation',5,3.8125,'ind','flat'],['Atlas 721','Middlesex Manufacturing',15,5.5,'ind','flat'],
+['933-3183','Plant No. 4',6,2.25,'bg','flat'],['933-3184','Imperial Food Products',6.25,3.25,'bg','flat'],['933-3173','Commissary/Freight Transfer',12.625,3.25,'bg','flat'],['933-3165','Shop Building No. 1',11.5625,3.25,'bg','flat'],['933-3160','Centennial Mills',10.1875,1.9375,'bg','flat'],['933-3164','Heritage Furniture',11.375,4.75,'bg','flat'],
+['933-3178','River City Textiles',12.875,2.375,'bg','flat'],['933-4071','Modern Concrete Warehouse',16.625,1.75,'bg','flat'],['933-3191','Lauston Shipping',19,1.125,'bg','flat'],['933-3192','Bud\'s Trucking Company',19,1.125,'bg','flat'],['933-3177','Parkview Terrace',7.75,2.1875,'bg','flat'],['933-3770','City Apartment',8.125,5.1875,'bg','flat'],
+['933-3532','Golden Valley Depot',6.5,3.375,'depot','gable'],['Atlas 720','Maywood Station',9.25,4.25,'depot','gable'],['933-4054','Pella Depot',12,5,'depot','gable'],['933-4057','Union Pacific-Style Depot',11.75,5.625,'depot','gable'],['933-4055','Santa Fe Brick Mission-Style Depot',11.3125,6.4375,'depot','gable'],['933-3553','Pennsylvania Brick Combination Station',12.625,6,'depot','gable'],['933-4095','Modern Suburban Station',10.4375,6.5,'depot','gable'],['933-2904','City Station',17.625,5.875,'depot','flat'],['933-3094','Union Station',19.75,8.25,'depot','flat'],
+['933-3007','2-Stall Enginehouse',12.75,7,'rr','gable'],['933-2985','Modern Single-Track Engine House',11,4.25,'rr','gable'],['933-2916','Diesel House',16.875,9.25,'rr','flat'],['933-2970','Railroad Shop',17.125,8.75,'rr','flat'],['933-2967','Engineering Office',10.125,5.75,'rr','flat'],['933-3171','90 ft Turntable (pit)',13.1875,13.1875,'rr','pit'],['933-2859','130 ft Turntable (overall)',19.125,19.125,'rr','pit'],
+['933-3042','Concrete Coaling Tower and Shed',6.375,4.125,'rr','flat'],['933-2922','Wood Coaling Tower',7.5,6.5,'rr','gable'],['933-4202','Small Wood Coaling Station',5.625,3,'rr','gable'],['933-3531','Wood Water Tank',3.875,3.5,'rr','round'],['933-3528','Modern Water Tower',3.125,3.125,'rr','round'],['933-4160','Diesel Sanding Tower',5.21875,.78125,'rr','flat'],
+['933-3071','Interlocking Tower',5,1.875,'rr','gable'],['933-2983','Santa Fe Interlocking Tower',4.875,2.875,'rr','gable'],['933-2982','PRR Block & Interlocking Station',3.125,2.4375,'rr','gable'],['933-3554','PRR Brick Interlocking Tower',5.25,3.125,'rr','flat'],['933-3556','Trackside Signal Tower',2.84375,1.875,'rr','gable'],
+['933-3028','Merchant\'s Row I',11,5,'store','row'],['933-3029','Merchant\'s Row II',10,5,'store','row'],['933-4041','Merchant\'s Row V',10.5,6.875,'store','row'],['933-4043','Merchant\'s Row VI',10.625,6.34375,'store','row'],['DPM 10100','Kelly\'s Saloon',2.75,4,'store','flat'],['DPM 10200','Robert\'s Dry Goods',3.75,4.5,'store','flat'],
+['933-3464','Simmons Five and Dime',7.125,5.5,'store','flat'],['933-3465','Glover Park Hardware',7.125,5.5,'store','flat'],['933-3475','Hobby Shop',7.125,5.375,'store','flat'],['933-3477','24-Seven Quick Mart',7.125,5.375,'store','flat'],['933-4117','Vintage Grocery Store',12.625,7.9375,'store','flat'],['933-4119','Hardware and Lumber Store',9.9375,8.875,'store','flat'],['933-4116','Modern Shopping Center II',10.5,4.9375,'store','flat'],['933-4132','Small Business Center',18.25,10.4375,'store','flat'],
+['933-3776','Cape Cod House',4.25,3.625,'house','gable'],['933-3777','Ranch Tract House',5.5,4.125,'house','gable'],['933-3785','Mission-Style Bungalow',4.9375,5.5625,'house','gable'],['933-3790','Company House',2.8125,6.4375,'house','gable'],['933-3791','Updated American Bungalow',3.625,6.34375,'house','gable'],['933-3792','Two-Story House with Garage',5,2.5,'house','gable'],['933-3794','Split-Level House',7.25,3.75,'house','gable'],
+['933-3333','Lancaster Farmhouse',5.9375,4.5,'house','gable'],['933-3664','Cottage Grove Farm House',5.375,3.5,'house','gable'],['933-4155','Ranch House with 2-Car Garage',7.75,4.1875,'house','gable'],['933-4154','Executive House',9.9375,5,'house','gable']
+].map(([p,n,w,d,g,s])=>({p,n,w,d,g,s,m:p[0]==='9'?'Walthers Cornerstone':p[0]==='A'?'Atlas':'Design Preservation Models'}));
+const GROUPS={ind:'Industries',bg:'Background buildings',depot:'Depots and stations',rr:'Engine and trackside',store:'Stores',house:'Houses'};
+const KIT=Object.fromEntries(KITS.map(k=>[k.p,k]));
+
+// ---------- geometry ----------
+const D=Math.PI/180,cos=Math.cos,sin=Math.sin,hyp=Math.hypot;
+const norm=a=>((a%360)+360)%360,adiff=(a,b)=>{const d=norm(a-b);return d>180?d-360:d};
+const tf=(o,x,y)=>{const c=cos(o.a*D),s=sin(o.a*D);return[o.x+x*c-y*s,o.y+x*s+y*c]};
+// diverging route of an NMRA turnout: outer gauge line from the RP-12.31 table, offset half the gauge to the centreline
+function swLocal(N){
+  const [rail,al,lead,,R,fa,,heel,icl]=RP12[N],g=[[0,0,al]];
+  let x=rail*cos(al*D),y=rail*sin(al*D);g.push([x,y,al]);
+  const n=8;for(let i=1;i<=n;i++){const a=al+(fa-al)*i/n;g.push([x+R*(sin(a*D)-sin(al*D)),y+R*(cos(al*D)-cos(a*D)),a])}
+  const e=g.at(-1),X0=FRONT+lead-icl,L=icl+heel;
+  const pts=[[0,0]];for(const [gx,gy,a] of g){const cy=gy+GAUGE/2*(cos(a*D)-1),cx=gx-GAUGE/2*sin(a*D);if(cx+FRONT>pts.at(-1)[0]+.01)pts.push([cx+FRONT,Math.max(0,cy)])}
+  pts.push([X0+L*cos(fa*D),L*sin(fa*D)]);
+  return{pts,len:FRONT+lead+heel,fa,X0,L,end:e};
+}
+const SW=Object.fromEntries(Object.keys(RP12).map(n=>[n,swLocal(+n)]));
+const cache=new Map();
+function geo(t){
+  const key=[t.t,t.x,t.y,t.a,t.L,t.R,t.A,t.f,t.N].join();let c=cache.get(t.id);if(c&&c.key===key)return c;
+  const P=(x,y,a)=>{const q=tf(t,x,y);return{x:q[0],y:q[1],a:norm(t.a+a)}},T=l=>l.map(p=>tf(t,p[0],p[1]));let routes,ports,len;
+  const seg=(x0,y0,x1,y1)=>{const n=Math.max(1,Math.ceil(hyp(x1-x0,y1-y0)/3)),o=[];for(let i=0;i<=n;i++)o.push([x0+(x1-x0)*i/n,y0+(y1-y0)*i/n]);return o};
+  if(t.t==='s'){routes=[seg(0,0,t.L,0)];ports=[P(0,0,180),P(t.L,0,0)];len=t.L}
+  else if(t.t==='c'){const n=Math.max(2,Math.ceil(t.A/3)),o=[];for(let i=0;i<=n;i++){const a=t.A*i/n*D;o.push([t.R*sin(a),t.f*t.R*(1-cos(a))])}routes=[o];const e=o[n];ports=[P(0,0,180),P(e[0],e[1],t.f*t.A)];len=t.R*t.A*D}
+  else if(t.t==='w'){const s=SW[t.N],o=s.pts.map(p=>[p[0],p[1]*t.f]),e=o.at(-1);routes=[seg(0,0,s.len,0),o];ports=[P(0,0,180),P(s.len,0,0),P(e[0],e[1],t.f*s.fa)];len=s.len+s.L}
+  else{const h=t.L/2,c1=cos(t.A*D)*h,s1=sin(t.A*D)*h;routes=[seg(-h,0,h,0),seg(-c1,-s1,c1,s1)];ports=[P(-h,0,180),P(h,0,0),P(-c1,-s1,180+t.A),P(c1,s1,t.A)];len=2*t.L}
+  c={key,routes:routes.map(T),ports,len};cache.set(t.id,c);return c;
+}
+const meets=(p,q)=>hyp(p.x-q.x,p.y-q.y)<.1&&Math.abs(adiff(p.a,q.a+180))<2;
+const isEnd=(t,i)=>!(t.b&&i===1);
+function openEnds(items){
+  const all=[];for(const t of items)if(t.k==='t')geo(t).ports.forEach((p,i)=>all.push({...p,id:t.id,i,cap:!isEnd(t,i)}));
+  for(const p of all)p.open=!p.cap&&!all.some(q=>q!==p&&q.id!==p.id&&meets(p,q));
+  return all.filter(p=>p.open);
+}
+// place a piece so that its port i sits on open end p
+function snapTo(t,i,p){const o={...t,x:0,y:0,a:0,id:-1},q=geo(o).ports[i];const a=norm(p.a+180-q.a),r=tf({x:0,y:0,a},q.x,q.y);return{...t,x:p.x-r[0],y:p.y-r[1],a}}
+function along(pts,s){let i=1,d;for(;i<pts.length;i++){d=hyp(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]);if(s<=d||i===pts.length-1)break;s-=d}const p=pts[i-1],q=pts[i],f=s/(d||1);return{x:p[0]+(q[0]-p[0])*f,y:p[1]+(q[1]-p[1])*f,a:Math.atan2(q[1]-p[1],q[0]-p[0])/D}}
+const plen=p=>{let s=0;for(let i=1;i<p.length;i++)s+=hyp(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]);return s};
+// curve-straight-curve joins between two open ends, radius R
+function joins(p,q,R){
+  const res=[],a0=p.a,a1=norm(q.a+180);
+  const ctr=(o,a,f)=>[o.x-f*R*sin(a*D),o.y+f*R*cos(a*D)];
+  for(const f1 of[1,-1])for(const f2 of[1,-1]){
+    const c=ctr(p,a0,f1),e=ctr(q,a1,f2),dx=e[0]-c[0],dy=e[1]-c[1],d=hyp(dx,dy);let h,L;
+    if(f1===f2){h=Math.atan2(dy,dx)/D;L=d}else{if(d<2*R)continue;L=Math.sqrt(d*d-4*R*R);h=Math.atan2(dy,dx)/D+f1*Math.atan2(2*R,L)/D}
+    let A=norm(f1*(h-a0)),B=norm(f2*(a1-h));if(A>359.7)A=0;if(B>359.7)B=0;if(f1===f2&&d<.01){B=0;A=norm(f1*(a1-a0))}
+    res.push({len:(A+B)*D*R+L,turn:Math.max(A,B),parts:[[f1,A],L,[f2,B]]});
+  }
+  return res.sort((x,y)=>x.len-y.len);
+}
+function joinPieces(p,q,R,j){const out=[];let o={x:p.x,y:p.y,a:p.a};const add=t=>{t={k:'t',...t,...o,id:-1000-out.length};cache.delete(t.id);const e=geo(t).ports[1];o={x:e.x,y:e.y,a:e.a};out.push(t)};
+  const arc=([f,A])=>{if(A<.004)return;const n=Math.ceil(A/45);for(let i=0;i<n;i++)add({t:'c',R,A:A/n,f})};
+  arc(j.parts[0]);const L=j.parts[1];if(L>.004){const n=Math.ceil(L/36);for(let i=0;i<n;i++)add({t:'s',L:L/n})}arc(j.parts[2]);return out}
+
+const inPoly=(x,y,p)=>{let c=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const a=p[i],b=p[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c}return c};
+const onTable=(d,x,y)=>x>=0&&y>=0&&x<=d.W&&y<=d.H&&!d.items.some(z=>z.k==='z'&&inPoly(x,y,z.pts));
+const bbox=p=>{let a=1/0,b=1/0,c=-1/0,d=-1/0;for(const [x,y] of p){a=Math.min(a,x);b=Math.min(b,y);c=Math.max(c,x);d=Math.max(d,y)}return[a,b,c,d]};
+const boxPts=(b,g=0)=>[[-b.w/2-g,-b.d/2-g],[b.w/2+g,-b.d/2-g],[b.w/2+g,b.d/2+g],[-b.w/2-g,b.d/2+g]].map(p=>tf(b,p[0],p[1]));
+const toLocal=(b,x,y)=>{const c=cos(b.a*D),s=sin(b.a*D),dx=x-b.x,dy=y-b.y;return[dx*c+dy*s,-dx*s+dy*c]};
+const boxDist=(b,x,y)=>{const [u,v]=toLocal(b,x,y);return b.sh==='round'||b.sh==='pit'?Math.max(0,hyp(u,v)-b.w/2):hyp(Math.max(0,Math.abs(u)-b.w/2),Math.max(0,Math.abs(v)-b.d/2))};
+function cross(p,q,r,s){const d=(q[0]-p[0])*(s[1]-r[1])-(q[1]-p[1])*(s[0]-r[0]);if(Math.abs(d)<1e-9)return null;const t=((r[0]-p[0])*(s[1]-r[1])-(r[1]-p[1])*(s[0]-r[0]))/d,u=((r[0]-p[0])*(q[1]-p[1])-(r[1]-p[1])*(q[0]-p[0]))/d;return t>=0&&t<=1&&u>=0&&u<=1?[p[0]+t*(q[0]-p[0]),p[1]+t*(q[1]-p[1])]:null}
+
+// ---------- drawing data ----------
+function hashSeed(s){let h=1779033703^s.length;for(let i=0;i<s.length;i++){h=Math.imul(h^s.charCodeAt(i),3432918353);h=h<<13|h>>>19}h=Math.imul(h^h>>>16,2246822507);h=Math.imul(h^h>>>13,3266489909);return(h^h>>>16)>>>0}
+function mulberry(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const ROOFS=[['#6a5d54','#544941'],['#4b5660','#3a434b'],['#86473a','#6c372d'],['#77777a','#5f5f62'],['#5b6b4c','#47553b'],['#7c6650','#634f3d']];
+const FLAT=['#8d8b85','#9a968c','#7f8183','#a29d92','#878074'],AWN=['#c8372d','#2f6f8f','#e0b23a','#3f7d4f','#7a4a8c'],CARS=['#7b3b2a','#8a4b2c','#c49a2a','#3d5a40','#2f3b4c','#5f5f5f','#2b2b2b','#9b5a2a'],CROPS=['#bfa65a','#9aa748','#8b6a4a','#a7b05a'];
+const RW=3.3;
+
+// ---------- the map ----------
+// NMRA HO is 3.5 mm to the foot. Table inches = ground metres * INM * map.k
+const HO=304.8/3.5,INM=1/(.0254*HO),EA=6378137,E2=.00669437999;
+const SRCS={
+  esri:['Esri World Imagery','https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?blankTile=false',21,'Imagery © <a href="https://www.esri.com" target="_blank" rel="noopener">Esri</a>, Maxar, Earthstar Geographics and the GIS User Community'],
+  clarity:['Esri Clarity (often older)','https://clarity.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?blankTile=false',21,'Imagery © <a href="https://www.esri.com" target="_blank" rel="noopener">Esri</a>, Maxar, Earthstar Geographics and the GIS User Community'],
+  usgs:['USGS (US only, less detail)','https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}',16,'Imagery: USGS The National Map'],
+  own:['My own tile address','',22,'Imagery from your tile address'],none:['No imagery','',0,'']};
+const MAP0={lat:40.4977,lon:-78.4842,x:96,y:84,rot:0,k:1,src:'esri',url:'',op:100,top:85,rail:1};
+const mercY=la=>Math.asinh(Math.tan(la*D)),unY=y=>Math.atan(Math.sinh(y))/D;
+// inches per radian of web-mercator x and y at the anchor, using the WGS84 radii of curvature
+function mscale(m){const w=1-E2*sin(m.lat*D)**2,N=EA/Math.sqrt(w),M=EA*(1-E2)/w**1.5,c=cos(m.lat*D)*INM*m.k;return[N*c,M*c]}
+function ll2xy(m,la,lo,q=mscale(m)){return tf({x:m.x,y:m.y,a:m.rot},(lo-m.lon)*D*q[0],(mercY(m.lat)-mercY(la))*q[1])}
+function xy2ll(m,x,y){const q=mscale(m),[u,v]=toLocal({x:m.x,y:m.y,a:m.rot},x,y);return[unY(mercY(m.lat)-v/q[1]),m.lon+u/q[0]/D]}
+const tileURL=(m,z,x,y)=>{const t=m.src==='own'?m.url:SRCS[m.src][1];return t.replace('{z}',z).replace('{x}',x).replace('{y}',y)};
+const realFt=(m,v)=>v/INM/m.k/.3048;
+const dist=v=>v>=5280?`${(v/5280).toFixed(2)} mi`:`${Math.round(v).toLocaleString('en-US')} ft`;
+
+// ---------- fitting track to points ----------
+const dirOf=(p,q)=>Math.atan2(q[1]-p[1],q[0]-p[0])/D;
+// one arc (or straight) that leaves pose o and ends at point p
+function arcTo(o,p){const[u,v]=toLocal(o,p[0],p[1]),c=hyp(u,v),h=Math.atan2(v,u)/D;if(c<.01)return[];if(Math.abs(h)>89.9)return null;
+  const R=c/2/Math.abs(sin(h*D)||1e-12);if(Math.abs(v)<.01||R>20000){const n=Math.ceil(c/36);return Array.from({length:n},()=>({t:'s',L:c/n}))}
+  const A=2*Math.abs(h),n=Math.max(1,Math.ceil(A/45),Math.ceil(R*A*D/36));return Array.from({length:n},()=>({t:'c',R,A:A/n,f:v<0?-1:1}))}
+// smooth chain through pts: a circle through each three neighbours gives the heading, two arcs join each pair
+function fitTrack(pts,a0,a1){
+  const n=pts.length,h=[],out=[];if(n<2)return out;
+  for(let i=1;i<n-1;i++){const c=dirOf(pts[i-1],pts[i+1]);h[i]=c+adiff(dirOf(pts[i-1],pts[i]),c)+adiff(dirOf(pts[i],pts[i+1]),c)}
+  const mir=(c,a)=>c+adiff(c,a),d0=dirOf(pts[0],pts[1]),d1=dirOf(pts[n-2],pts[n-1]);
+  h[0]=a0??(n>2?mir(d0,h[1]):a1!==undefined?mir(d0,a1):d0);h[n-1]=a1??mir(d1,h[n-2]);
+  let o={x:pts[0][0],y:pts[0][1],a:norm(h[0])};
+  const lay=p=>{const l=arcTo(o,p);if(!l)return false;for(const q of l){const t={k:'t',...q,x:o.x,y:o.y,a:o.a,id:-2000-out.length},e=geo(t).ports[1];out.push(t);o={x:e.x,y:e.y,a:e.a}}return true};
+  for(let i=1;i<n;i++){const p=pts[i-1],q=pts[i],t0=[cos(h[i-1]*D),sin(h[i-1]*D)],t1=[cos(h[i]*D),sin(h[i]*D)],vx=q[0]-p[0],vy=q[1]-p[1],V=vx*vx+vy*vy,
+    B=2*(vx*(t0[0]+t1[0])+vy*(t0[1]+t1[1])),A=2*(1-t0[0]*t1[0]-t0[1]*t1[1]),den=B+Math.sqrt(B*B+4*A*V);if(!(den>1e-6))return null;const d=2*V/den;
+    if(!lay([(p[0]+t0[0]*d+q[0]-t1[0]*d)/2,(p[1]+t0[1]*d+q[1]-t1[1]*d)/2])||!lay(q))return null}
+  return out}
+const tightest=l=>Math.min(1/0,...l.filter(t=>t.t==='c').map(t=>t.R));
+const curveText=(m,R)=>{const F=realFt(m,R);return`${f(R)} in radius, ${dist(F)} real (${(5729.58/F).toFixed(1)}° curve)`};
+
+// ---------- drawing ----------
+const f=n=>Math.round(n*100)/100,esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const rc=(x,y,w,h,fill,extra='')=>`<rect x="${f(x)}" y="${f(y)}" width="${f(w)}" height="${f(h)}" fill="${fill}" ${extra}/>`;
+const pathD=(p,z)=>p.map((q,i)=>(i?'L':'M')+f(q[0])+' '+f(q[1])).join('')+(z?'Z':'');
+const offs=(pts,o)=>pts.map((p,i)=>{const a=pts[i-1]||p,b=pts[i+1]||p,dx=b[0]-a[0],dy=b[1]-a[1],l=hyp(dx,dy)||1;return[p[0]-dy/l*o,p[1]+dx/l*o]});
+const at0=o=>`transform="translate(${f(o.x)} ${f(o.y)}) rotate(${f(o.a||0)})"`;
+const DEFS=`<defs><radialGradient id="t0" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#a3c46a"/><stop offset="1" stop-color="#4f7a2c"/></radialGradient><radialGradient id="t1" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#8fb85a"/><stop offset="1" stop-color="#3d6726"/></radialGradient><radialGradient id="t2" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#b3c66e"/><stop offset="1" stop-color="#5c7d33"/></radialGradient><radialGradient id="t3" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#5d8a4f"/><stop offset="1" stop-color="#22462a"/></radialGradient><linearGradient id="wa" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5a9ab2"/><stop offset="1" stop-color="#2a5a70"/></linearGradient><pattern id="rh" width="1" height=".7" patternUnits="userSpaceOnUse"><line x1="0" y1=".35" x2="1" y2=".35" stroke="rgba(0,0,0,.18)" stroke-width=".18"/></pattern></defs>`;
+function dBld(b){
+  const c=b.c|0,w=b.w,d=b.d,x=-w/2,y=-d/2,rnd=b.sh==='round'||b.sh==='pit',F=FLAT[c%5],[rl,rd]=ROOFS[c%6];let s='';
+  s+=b.sh==='pit'?'':`<g transform="translate(${f(b.x+.35)} ${f(b.y+.35)}) rotate(${f(b.a)})">${rnd?`<circle r="${f(w/2)}" fill="rgba(0,0,0,.32)"/>`:rc(x,y,w,d,'rgba(0,0,0,.32)')}</g>`;
+  s+=`<g ${at0(b)}>`;
+  if(b.sh==='gable'){const lw='stroke="rgba(255,255,255,.25)" stroke-width=".08"';s+=w>=d?rc(x,y,w,d/2,rl)+rc(x,0,w,d/2,rd)+`<path d="M${f(x)} 0H${f(-x)}" ${lw}/>`:rc(x,y,w/2,d,rl)+rc(0,y,w/2,d,rd)+`<path d="M0 ${f(y)}V${f(-y)}" ${lw}/>`;
+    if(b.g==='house')s+=rc(x+w*.25,y+d*.2,.5,.5,'#5a3a30');if(b.g==='depot')s+=rc(-w*.08,y-.2,w*.16,d+.4,'rgba(0,0,0,.18)')}
+  else if(b.sh==='elevator'){const h=w*.24;s+=rc(x,y,w,d,'#a59c88')+rc(x,y,h,d,'#b7afa1','stroke="#8a8377" stroke-width=".12"');const n=Math.max(1,Math.round(d/3.6)),r=d/n/2*.97,k=Math.max(1,Math.floor((w-h)/(2*r)));for(let j=0;j<n;j++)for(let i=0;i<k;i++){const cx=x+h+r+i*2*r,cy=y+d/n*(j+.5);s+=`<circle cx="${f(cx)}" cy="${f(cy)}" r="${f(r)}" fill="#d9d4c9" stroke="#9a9488" stroke-width=".12"/>`}}
+  else if(b.sh==='tanks'){s+=rc(x,y,w,d,'#9d9685')+rc(x+.3,-y-1.8,w-.6,1.5,'#6d5c48');const k=Math.max(1,Math.floor(w/2.3)),r=Math.min(1,d/2-1);for(let i=0;i<k;i++)s+=`<circle cx="${f(x+w/k*(i+.5))}" cy="${f(y+r+.4)}" r="${f(r)}" fill="#dde0e1" stroke="#848b8f" stroke-width=".14"/>`}
+  else if(b.sh==='round')s+=`<circle r="${f(w/2)}" fill="#c9c6bd" stroke="#848078" stroke-width=".15"/><circle r="${f(w/8)}" fill="#a5a197"/><path d="M0 0L${f(w/2)} 0M0 0L${f(-w/4)} ${f(w*.43)}M0 0L${f(-w/4)} ${f(-w*.43)}" stroke="#a5a197" stroke-width=".1"/>`;
+  else if(b.sh==='pit')s+=`<circle r="${f(w/2)}" fill="#6f695f" stroke="#a8a295" stroke-width=".35"/><circle r="${f(w/2-1)}" fill="none" stroke="#c9ccd1" stroke-width=".11"/>`+rc(x+.3,-.85,w-.6,1.7,'#3a3733')+`<path d="M${f(x+.3)} -.33H${f(-x-.3)}M${f(x+.3)} .33H${f(-x-.3)}" stroke="#c9ccd1" stroke-width=".11"/>`;
+  else if(b.sh==='row'){const n=Math.max(2,Math.round(w/2.6));for(let i=0;i<n;i++)s+=rc(x+w/n*i,y,w/n,d,FLAT[(c+i)%5],'stroke="rgba(0,0,0,.4)" stroke-width=".12"')+rc(x+w/n*i,-y-.45,w/n,.45,AWN[(c+i)%5])+rc(x+w/n*(i+.3),y+d*.3,.55,.55,'#6d6b66')}
+  else{s+=rc(x,y,w,d,F,'stroke="rgba(0,0,0,.35)" stroke-width=".18"');for(let i=0;i<Math.min(3,Math.ceil(w/5));i++)s+=rc(x+w*(.2+.27*i),y+d*(.25+.2*((c+i)%3)),Math.min(.6,d/4),Math.min(.6,d/4),'#6d6b66');
+    if(b.g==='store')s+=rc(x,-y-.45,w,.45,AWN[c%5]);else if((b.g==='ind'||b.g==='bg')&&d>1.4)s+=rc(x,-y-.45,w,.45,'#b4a690','stroke="#7d715f" stroke-width=".06"')}
+  return s+'</g>';
+}
+function dCar(c,p){const l=c.len;let s=`<g transform="translate(${f(p.x)} ${f(p.y)}) rotate(${f(p.a+(c.rv?180:0))})">`+rc(-l/2+.25,-.37,l,1.24,'rgba(0,0,0,.3)');
+  if(c.ty==='loco')s+=rc(-l/2,-.62,l,1.24,'#26292b','rx=".15"')+rc(-l/2+.4,-.44,l-2.2,.88,esc(c.c),'rx=".1"')+rc(l/2-1.7,-.56,1.3,1.12,esc(c.c))+rc(-l/2+.4,-.06,l-2.2,.12,'#e0b23a');
+  else if(c.ty==='caboose')s+=rc(-l/2,-.58,l,1.16,esc(c.c),'rx=".12"')+rc(-.6,-.66,1.2,1.32,'#7d1d16');
+  else s+=rc(-l/2,-.62,l,1.24,esc(c.c),'rx=".1"')+rc(-l/2+.3,-.05,l-.6,.1,'rgba(255,255,255,.18)');return s+'</g>'}
+function blob(o){const R=mulberry(o.s||1),p=[];for(let i=0;i<14;i++){const a=i/14*2*Math.PI,r=.78+R()*.3;p.push([cos(a)*r*o.w/2,sin(a)*r*o.d/2])}const m=i=>[(p[i%14][0]+p[(i+1)%14][0])/2,(p[i%14][1]+p[(i+1)%14][1])/2];let d=`M${f(m(0)[0])} ${f(m(0)[1])}`;for(let i=1;i<=14;i++){const q=p[i%14],e=m(i);d+=`Q${f(q[0])} ${f(q[1])} ${f(e[0])} ${f(e[1])}`}return d+'Z'}
+function crossings(items){const out=[],T=items.filter(t=>t.k==='t');for(const r of items)if(r.k==='r'){const a=[r.x1,r.y1],b=[r.x2,r.y2];for(const t of T)for(const ro of geo(t).routes)for(let i=1;i<ro.length;i++){const p=cross(ro[i-1],ro[i],a,b);if(!p||out.some(o=>o.r===r&&hyp(o.x-p[0],o.y-p[1])<.5))continue;out.push({r,x:p[0],y:p[1],a:Math.atan2(ro[i][1]-ro[i-1][1],ro[i][0]-ro[i-1][0])/D,ra:Math.atan2(b[1]-a[1],b[0]-a[0])/D})}}return out}
+function carPos(d,c){const t=d.items.find(t=>t.id===c.t&&t.k==='t');if(!t)return null;const r=geo(t).routes[c.r]||geo(t).routes[0];return along(r,Math.max(0,Math.min(plen(r),c.s)))}
+
+// layers in paint order; the page only rewrites a layer whose markup changed
+function layers(d,o){
+  const L={},I=k=>d.items.filter(i=>i.k===k),g=(i,s)=>`<g data-id="${i.id}">${s}</g>`,W=d.W,H=d.H,T=I('t'),V=I('v');
+  const R=mulberry(hashSeed(String(d.seed)));let pt='';for(let n=Math.min(260,Math.round(W*H/90));n>0;n--)pt+=`<ellipse cx="${f(R()*W)}" cy="${f(R()*H)}" rx="${f(3+R()*9)}" ry="${f(2+R()*5)}" fill="${['#7f9b56','#66823f','#88a25e','#5f7a3b'][n%4]}" opacity=".45"/>`;
+  const far=4e5;L.ground=o.map?DEFS+`<path pointer-events="none" fill-rule="evenodd" d="M${-far} ${-far}H${far}V${far}H${-far}ZM0 0V${H}H${W}V0Z" fill="rgba(8,12,10,.42)"/><rect pointer-events="none" width="${W}" height="${H}" fill="none" stroke="#fff" stroke-width="${f(3/o.ppi)}"/>`:DEFS+rc(-P,-P,W+2*P,H+2*P,'#2a241e','rx=".6"')+`<clipPath id="bd"><rect width="${W}" height="${H}"/></clipPath><g clip-path="url(#bd)">${rc(0,0,W,H,'#6f8b4b')}${pt}</g>`;
+  L.zones=I('z').map(z=>g(z,`<path d="${pathD(z.pts,1)}" fill="#cfc8bb" ${o.map?'fill-opacity=".55"':''} stroke="#2a241e" stroke-width="1.5" stroke-linejoin="round"/>`)).join('');
+  L.land=I('f').map(q=>g(q,`<g ${at0(q)}>${q.c==='lot'?rc(-q.w/2,-q.d/2,q.w,q.d,'#a59c88','rx=".4"'):q.c==='plat'?rc(-q.w/2,-q.d/2,q.w,q.d,'#b9b2a6','stroke="#8a8377" stroke-width=".08"'):rc(-q.w/2,-q.d/2,q.w,q.d,esc(q.c),'rx=".4"')+rc(-q.w/2,-q.d/2,q.w,q.d,'url(#rh)')}</g>`)).join('')+I('p').map(p=>g(p,`<path ${at0(p)} d="${blob(p)}" fill="url(#wa)" stroke="#5e7d47" stroke-width=".5"/>`)).join('');
+  const rl=(r,x='')=>`<line x1="${f(r.x1)}" y1="${f(r.y1)}" x2="${f(r.x2)}" y2="${f(r.y2)}" ${x}/>`;
+  L.roads=I('r').map(r=>g(r,rl(r,`stroke="#4b4c50" stroke-width="${f(r.w)}" stroke-linecap="${o.rcap?'round':'butt'}"`))).join('')+`<g pointer-events="none">${I('r').map(r=>rl(r,'stroke="#e3c341" stroke-width=".1" stroke-dasharray=".9 .9"')).join('')}</g>`;
+  const all=(t,s)=>geo(t).routes.map(s).join('');
+  const X=crossings(d.items);
+  L.track=T.map(t=>g(t,all(t,r=>`<path d="${pathD(r)}" fill="none" stroke="#938d82" stroke-width="1.75" stroke-linejoin="round"/>`))).join('')+`<g pointer-events="none">`+
+    T.map(t=>all(t,r=>`<path d="${pathD(r)}" fill="none" stroke="#5b4636" stroke-width="1.17" stroke-dasharray=".1 .15"/>`)).join('')+
+    X.map(c=>{const s=Math.max(.35,Math.abs(sin((c.a-c.ra)*D)));return`<g ${at0(c)}>${rc(-c.r.w/2/s,-.8,c.r.w/s,1.6,'#5a5b60')}</g>`}).join('')+
+    T.map(t=>all(t,r=>[-.33,.33].map(q=>`<path d="${pathD(offs(r,q))}" fill="none" stroke="#c9ccd1" stroke-width=".11"/>`).join(''))).join('')+
+    T.map(t=>{if(t.t==='w'){const q=tf(t,FRONT,-t.f*1.15);return`<circle cx="${f(q[0])}" cy="${f(q[1])}" r=".24" fill="#c8372d" stroke="#1d1d1d" stroke-width=".06"/>`}if(t.b){const e=geo(t).ports[1];return`<g ${at0(e)}><path d="M-.15 -.55V.55" stroke="#7a2a20" stroke-width=".32" stroke-linecap="round"/></g>`}return''}).join('')+
+    X.map(c=>[[-1,-1],[1,1]].map(([u,v])=>{const e=tf({x:c.x,y:c.y,a:c.ra},u*1.6,v*(c.r.w/2+.45));return`<path d="M${f(e[0]-.3)} ${f(e[1]-.3)}l.6 .6m0 -.6l-.6 .6" stroke="#f2f2f2" stroke-width=".09"/>`}).join('')).join('')+'</g>';
+  L.bld=I('b').map(b=>g(b,dBld(b))).join('');
+  L.cars=I('c').map(c=>{const p=carPos(d,c);return p?g(c,dCar(c,p)):''}).join('');
+  L.trees=V.map(t=>g(t,`<circle cx="${f(t.x+t.r*.45)}" cy="${f(t.y+t.r*.45)}" r="${f(t.r)}" fill="rgba(20,30,10,.33)"/><circle cx="${f(t.x)}" cy="${f(t.y)}" r="${f(t.r*(t.c===3?.85:1))}" fill="url(#t${t.c&3})"/>`+(t.c===3?`<circle cx="${f(t.x)}" cy="${f(t.y)}" r="${f(t.r*.25)}" fill="#6f9a5a"/>`:''))).join('');
+  let gr='';if(o.grid)for(let x=12;x<W;x+=12)gr+=`M${x} 0V${H}`;if(o.grid)for(let y=12;y<H;y+=12)gr+=`M0 ${y}H${W}`;
+  L.grid=gr?`<path pointer-events="none" d="${gr}" stroke="rgba(255,255,255,.55)" stroke-width=".08" stroke-dasharray=".5 .5"/>`:'';
+  const fs=Math.max(1.1,13/o.ppi),lab=[];if(o.labels)for(const i of d.items){if(i.k==='z'){const b=bbox(i.pts);lab.push([(b[0]+b[2])/2,(b[1]+b[3])/2,i.name])}else if((i.k==='b'&&['ind','bg','depot','rr','own'].includes(i.g))||(i.k==='f'&&i.c==='lot'))lab.push([i.x,i.y,i.name])}
+  L.labels=`<g pointer-events="none" font-family="Barlow Condensed, Barlow, sans-serif" font-weight="600" font-size="${f(fs)}" text-anchor="middle" fill="#161616" stroke="rgba(255,255,255,.88)" stroke-width="${f(fs*.3)}" paint-order="stroke" stroke-linejoin="round">${lab.map(l=>`<text x="${f(l[0])}" y="${f(l[1]+fs*.35)}">${esc(l[2]||'')}</text>`).join('')}</g>`;
+  return L;
+}
+
+// ---------- checks against the NMRA figures ----------
+function check(d){
+  const out=[],E=ERAS[d.era],cls=RP11.find(c=>c[0]===d.cls),T=d.items.filter(i=>i.k==='t'),B=d.items.filter(i=>i.k==='b');
+  const say=(m,ids)=>out.push({m,ids:Array.isArray(ids)?ids:[ids]});
+  const S=T.map(t=>{const g=geo(t),pts=[],ctr=t.t==='c'?tf(t,0,t.f*t.R):null;g.routes.forEach((r,ri)=>{const L=plen(r);for(let s=0;;s+=.8){const q=Math.min(s,L),p=along(r,q);p.r=t.t==='c'&&L>=5?t.R:0;if(p.r)p.o=ctr;pts.push(p);if(q>=L)break}});return{t,g,pts,bb:bbox(pts.map(p=>[p.x,p.y]))}});
+  const nm=t=>t.t==='s'?'Straight':t.t==='c'?`${f(t.R)} in curve`:t.t==='w'?`#${t.N} turnout`:'Crossing';
+  const over=S.filter(s=>s.pts.some(p=>!onTable(d,p.x,p.y)));if(over.length)say(over.length>1?`${over.length} track pieces run off the table`:`${nm(over[0].t)} runs off the table`,over.map(s=>s.t.id));
+  for(const s of S){
+    if(s.t.t==='c'&&s.t.R<cls[1]-.01)say(`${f(s.t.R)} in curve is below the ${cls[1]} in minimum for class ${cls[0]}`,s.t.id);
+    if(s.t.t==='w'&&s.t.N<cls[2])say(`#${s.t.N} turnout is below the #${Math.ceil(cls[2])} minimum for class ${cls[0]}`,s.t.id)}
+  const small=S.filter(s=>s.g.len<1.8),touch=(a,b)=>a.g.ports.some(p=>b.g.ports.some(q=>hyp(p.x-q.x,p.y-q.y)<.1)),near=(a,b)=>small.some(s=>s!==a&&s!==b&&touch(s,a)&&touch(s,b)); // joined through a short filler
+  for(let i=0;i<S.length;i++)for(let j=i+1;j<S.length;j++){const a=S[i],b=S[j],m=3.3;if(a.bb[0]-m>b.bb[2]||b.bb[0]-m>a.bb[2]||a.bb[1]-m>b.bb[3]||b.bb[1]-m>a.bb[3])continue;
+    if(touch(a,b)||near(a,b))continue;
+    let x=false;for(const r of a.g.routes)for(const q of b.g.routes)for(let u=1;u<r.length&&!x;u++)for(let v=1;v<q.length;v++)if(cross(r[u-1],r[u],q[v-1],q[v])){x=true;break}
+    if(x){say(`${nm(a.t)} and ${nm(b.t).toLowerCase()} cross without a crossing`,[a.t.id,b.t.id]);continue}
+    let worst=null;for(const p of a.pts)for(const q of b.pts){const dx=q.x-p.x,dy=q.y-p.y;if(Math.abs(dx)>m||Math.abs(dy)>m)continue;const h=Math.abs(adiff(p.a,q.a)),k=Math.min(h,180-h);if(k>3.5)continue;const c=cos(p.a*D),s=sin(p.a*D);if(Math.abs(dx*c+dy*s)>.8)continue;const l=Math.abs(-dx*s+dy*c),rr=p.r&&q.r&&hyp(p.o[0]-q.o[0],p.o[1]-q.o[1])<5?Math.min(p.r,q.r):0,need=centres(d.era,rr);if(l<need-.12&&(!worst||l-need<worst[0]-worst[1]))worst=[l,need]}
+    if(worst)say(`Tracks ${worst[0].toFixed(2)} in apart; RP-7 asks for ${worst[1].toFixed(2)} in`,[a.t.id,b.t.id])}
+  for(const b of B){if((b.sh==='round'||b.sh==='pit'?[0,45,90,135,180,225,270,315].map(q=>tf(b,cos(q*D)*b.w/2,sin(q*D)*b.w/2)):boxPts(b)).some(p=>!onTable(d,p[0],p[1])))say(`${b.name} hangs off the table`,b.id);
+    if(b.sh!=='pit'&&!/engine ?house|diesel house|shop/i.test(b.name)){let w=9,id=0;for(const s of S){const r=hyp(b.w,b.d)/2+1;if(s.bb[0]>b.x+r||s.bb[2]<b.x-r||s.bb[1]>b.y+r||s.bb[3]<b.y-r)continue;for(const p of s.pts){const q=boxDist(b,p.x,p.y);if(q<w){w=q;id=s.t.id}}}if(w<E[2]-.03)say(`${b.name} is ${w<.05?'on the track':w.toFixed(2)+' in from track centre'}; RP-7.1 asks for ${E[2]} in`,[b.id,id])}
+    for(const c of B)if(c.id>b.id){const A=boxPts(b,-.05),C2=boxPts(c,-.05);let hit=inPoly(b.x,b.y,C2)||inPoly(c.x,c.y,A);for(let u=0;u<4&&!hit;u++)for(let v=0;v<4;v++)if(cross(A[u],A[(u+1)%4],C2[v],C2[(v+1)%4])){hit=true;break}if(hit)say(`${b.name} overlaps ${c.name}`,[b.id,c.id])}}
+  const off=d.items.filter(i=>(i.k==='v'||i.k==='f'||i.k==='p')&&!onTable(d,i.x,i.y)).map(i=>i.id);if(off.length)say(`${off.length} scenery item${off.length>1?'s are':' is'} off the table`,off);
+  const rd=d.items.filter(i=>i.k==='r'&&(!onTable(d,Math.min(d.W,Math.max(0,i.x1)),Math.min(d.H,Math.max(0,i.y1)))||!onTable(d,(i.x1+i.x2)/2,(i.y1+i.y2)/2)));if(rd.length)say('A road runs off the table',rd.map(r=>r.id));
+  return out;
+}
+
+// ---------- editor ----------
+const $=i=>document.getElementById(i),P=1.6,svg=$('plan'),NS='http://www.w3.org/2000/svg',LAY=['map','ground','rail','zones','land','roads','track','bld','cars','trees','grid','labels','over'];
+const G={},shown={};for(const l of LAY){G[l]=document.createElementNS(NS,'g');svg.append(G[l])}
+let doc=null,sel=new Set(),armed=null,ghost=null,drag=null,view={x:0,y:0,s:8},undoS=[],redoS=[],issues=[],raf=0,joinA=null,ptrs=new Map(),tab='map',lastRot=0,trace=[],lineA=null,chkT=0,hoverPt=null;
+const by=id=>doc.items.find(i=>i.id===id),S=()=>doc.items.filter(i=>sel.has(i.id)),say=(t,ms=3500)=>{$('msg').textContent=t;clearTimeout(say.t);say.t=setTimeout(()=>$('msg').textContent='',ms)};
+const num=(v,a,b,d)=>{v=+v;return Number.isFinite(v)?Math.min(b,Math.max(a,v)):d};
+function cleanMap(m,W,H){m=m&&typeof m==='object'?m:{...MAP0,x:W/2,y:H/2};return{lat:num(m.lat,-84,84,MAP0.lat),lon:num(m.lon,-180,180,MAP0.lon),x:num(m.x,-1e5,1e5,W/2),y:num(m.y,-1e5,1e5,H/2),rot:norm(num(m.rot,-1e5,1e5,0)),k:num(m.k,.1,2,1),src:Object.hasOwn(SRCS,m.src)?m.src:'esri',url:/^https?:\/\//i.test(m.url)?String(m.url).slice(0,400):'',op:num(m.op,10,100,100),top:num(m.top,15,100,85),rail:m.rail===0?0:1}}
+// every loaded document goes through here: only known kinds, numbers forced, text cut
+function clean(d){
+  if(!d||typeof d!=='object'||!Array.isArray(d.items))throw Error('not a layout');
+  const o={v:1,W:num(d.W,12,720,96),H:num(d.H,12,720,48),name:String(d.name||'Layout').slice(0,60),seed:String(d.seed??'layout').slice(0,60),cls:RP11.some(c=>c[0]===d.cls)?d.cls:'G',era:Object.hasOwn(ERAS,d.era)?d.era:'classic',style:['auto','loop','shelf'].includes(d.style)?d.style:'auto',ind:num(d.ind,0,100,55),town:num(d.town,0,100,60),trees:num(d.trees,0,100,60),ed:d.ed?1:0,map:cleanMap(d.map,num(d.W,12,720,96),num(d.H,12,720,48)),items:[]};
+  const X=v=>num(v,-20000,20000,0),A=v=>norm(num(v,-1e5,1e5,0)),T=(v,z='')=>String(v??z).slice(0,60),hex=v=>/^#[0-9a-f]{3,8}$/i.test(v)?v:'#7b3b2a';let id=0;const seen=new Set();
+  for(const i of d.items.slice(0,6000)){if(!i||typeof i!=='object')continue;const n={k:i.k,id:Number.isInteger(i.id)&&i.id>0&&!seen.has(i.id)?i.id:0};
+    if(!n.id){n.id=1e6+(++id)}seen.add(n.id);
+    if(i.k==='z'){if(!Array.isArray(i.pts)||i.pts.length<3)continue;n.name=T(i.name,'Aisle');n.pts=i.pts.slice(0,60).map(p=>[X(p?.[0]),X(p?.[1])])}
+    else if(i.k==='r')Object.assign(n,{x1:X(i.x1),y1:X(i.y1),x2:X(i.x2),y2:X(i.y2),w:num(i.w,1,12,RW)});
+    else if(i.k==='c')Object.assign(n,{t:num(i.t,0,1e9,0),r:num(i.r,0,1,0)|0,s:num(i.s,0,800,0),ty:['loco','caboose'].includes(i.ty)?i.ty:'car',len:num(i.len,2,14,6),c:hex(i.c),rv:i.rv?1:0});
+    else{n.x=X(i.x);n.y=X(i.y);n.a=A(i.a);
+      if(i.k==='t'){n.t=i.t;if(i.t==='s'){n.L=num(i.L,.004,120,9);if(i.b)n.b=1}else if(i.t==='c'){n.R=num(i.R,4,20000,22);n.A=num(i.A,1e-5,180,30);n.f=i.f<0?-1:1}else if(i.t==='w'){n.N=Object.hasOwn(RP12,String(i.N))?+i.N:6;n.f=i.f<0?-1:1}else if(i.t==='x'){n.L=num(i.L,1,24,5);n.A=num(i.A,8,90,90)}else continue}
+      else if(i.k==='b')Object.assign(n,{p:T(i.p),name:T(i.name,'Building'),w:num(i.w,.3,80,5),d:num(i.d,.3,80,4),sh:['gable','flat','row','elevator','tanks','round','pit'].includes(i.sh)?i.sh:'flat',g:Object.hasOwn(GROUPS,i.g)?i.g:'own',c:num(i.c,0,999,0)|0});
+      else if(i.k==='f')Object.assign(n,{name:T(i.name,'Field'),w:num(i.w,.3,200,10),d:num(i.d,.3,200,8),c:i.c==='lot'||i.c==='plat'?i.c:hex(i.c)});
+      else if(i.k==='p')Object.assign(n,{w:num(i.w,1,200,10),d:num(i.d,1,200,8),s:num(i.s,1,1e6,1)|0});
+      else if(i.k==='v')Object.assign(n,{r:num(i.r,.2,6,1),c:num(i.c,0,3,0)|0});else continue}
+    o.items.push(n)}
+  o.nid=Math.max(0,...o.items.map(i=>i.id))+1;return o;
+}
+const snap=()=>JSON.stringify(doc);
+function store(){try{localStorage.setItem('ho-map-layout',snap())}catch{}}
+function changed(before,edit=true){if(edit)doc.ed=1;undoS.push(before);if(undoS.length>80)undoS.shift();redoS=[];after()}
+function mut(fn,edit){const b=snap();fn();if(snap()!==b)changed(b,edit);else after()}
+function after(){for(const i of sel)if(!by(i))sel.delete(i);store();draw();side();clearTimeout(chkT);chkT=setTimeout(runChecks,120)}
+function step(a,b){if(!a.length)return;b.push(snap());const W=doc.W,H=doc.H;doc=JSON.parse(a.pop());cache.clear();sel.clear();trace=[];ghost=null;if(W!==doc.W||H!==doc.H)fit();forms();after()}
+const add=o=>{o={...o,id:doc.nid++};doc.items.push(o);return o};
+const curv=e=>{const c=svg.createSVGPoint();c.x=e.clientX;c.y=e.clientY;const q=c.matrixTransform(svg.getScreenCTM().inverse());return[q.x,q.y]};
+
+// view
+function setView(){const w=svg.clientWidth||700,h=svg.clientHeight||400;svg.setAttribute('viewBox',`${view.x} ${view.y} ${w/view.s} ${h/view.s}`);if(doc){tiles();scaleBar()}}
+function fit(){const w=svg.clientWidth||700,h=svg.clientHeight||400,W=doc.W*1.12+4,H=doc.H*1.12+4;view.s=Math.min(w/W,h/H);view.x=doc.W/2-w/view.s/2;view.y=doc.H/2-h/view.s/2;setView()}
+function zoom(k,cx,cy){const w=svg.clientWidth,h=svg.clientHeight;cx??=view.x+w/view.s/2;cy??=view.y+h/view.s/2;const s=Math.min(90,Math.max(.004,view.s*k)),q=view.s/s;view.x=cx-(cx-view.x)*q;view.y=cy-(cy-view.y)*q;view.s=s;setView();draw()}
+
+// imagery: SVG images placed in table inches, so the map and the track share one coordinate system
+const shownT=new Map(),bad=new Set();let tileKey='';
+function tiles(){
+  const m=doc.map,g=G.map,src=SRCS[m.src],tpl=m.src==='own'?m.url:src[1];g.setAttribute('opacity',m.op/100);
+  const kk=[m.src,m.url,m.lat,m.lon].join();if(kk!==tileKey){tileKey=kk;g.replaceChildren();shownT.clear();bad.clear()}
+  g.setAttribute('transform',`translate(${m.x} ${m.y}) rotate(${m.rot})`);
+  $('attr').innerHTML=[src[3],railWays.length?'Railways © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>':''].filter(Boolean).join(' · ');
+  if(!/\{z\}/.test(tpl)){g.replaceChildren();shownT.clear();return}
+  const q=mscale(m),w=svg.clientWidth||700,h=svg.clientHeight||400,X0=(m.lon/360+.5),Y0=.5-mercY(m.lat)/2/Math.PI,ux=2*Math.PI*q[0],uy=2*Math.PI*q[1]; // inches across the whole world
+  let z=Math.ceil(Math.log2(ux*view.s*Math.min(2,devicePixelRatio||1)/256)-.35);z=Math.max(1,Math.min(src[2],z));
+  const b=bbox([[0,0],[w,0],[w,h],[0,h]].map(p=>{const l=toLocal({x:m.x,y:m.y,a:m.rot},view.x+p[0]/view.s,view.y+p[1]/view.s);return[X0+l[0]/ux,Y0+l[1]/uy]}));
+  let n=2**z;while(z>1&&(b[2]-b[0])*n*(b[3]-b[1])*n>260){z--;n/=2}
+  const need=new Set();for(let y=Math.max(0,Math.floor(b[1]*n));y<=Math.min(n-1,Math.floor(b[3]*n));y++)for(let x=Math.max(0,Math.floor(b[0]*n));x<=Math.min(n-1,Math.floor(b[2]*n));x++){let k=[z,x,y];while(k[0]>1&&bad.has(k.join('/')))k=[k[0]-1,k[1]>>1,k[2]>>1];need.add(k.join('/'))}
+  for(const key of need)if(!shownT.has(key)&&!bad.has(key)){const[tz,tx,ty]=key.split('/').map(Number),N=2**tz,im=document.createElementNS(NS,'image'),o=.4/view.s;
+    for(const[a,v]of Object.entries({x:(tx/N-X0)*ux,y:(ty/N-Y0)*uy,width:ux/N+o,height:uy/N+o,preserveAspectRatio:'none'}))im.setAttribute(a,v);
+    im.z=tz;im.onload=()=>{im.ok=1;prune()};im.onerror=()=>{if(shownT.get(key)!==im)return;im.remove();shownT.delete(key);bad.add(key);clearTimeout(tiles.t);tiles.t=setTimeout(tiles,60)};
+    im.setAttribute('href',tileURL(m,tz,tx,ty));shownT.set(key,im);const after=[...g.children].find(c=>c.z>tz);g.insertBefore(im,after||null)}
+  tiles.need=need;prune()}
+// old tiles stay up until every new one has arrived
+function prune(){const nd=tiles.need;if(![...nd].every(k=>bad.has(k)||shownT.get(k)?.ok)){if(shownT.size<900)return}for(const[k,im]of shownT)if(!nd.has(k)){im.remove();shownT.delete(k)}}
+function scaleBar(){const m=doc.map,t=[1,3,6,12,24,48,96,240,600,1200,6000,12000,60000,120000,600000].find(v=>v*view.s>=70)||12e5;$('scale').innerHTML=`${ftin(t)} on the table = ${dist(realFt(m,t))} real${m.k===1?'':' (compressed)'}<i style="width:${Math.round(t*view.s)}px"></i>`}
+
+// real railway lines from OpenStreetMap, kept as lat/long so they follow the map
+let railWays=[],railXY=null,railKey='';
+function rails(){const m=doc.map,k=[m.lat,m.lon,m.x,m.y,m.rot,m.k,railWays.length].join();if(k!==railKey||!railXY){railKey=k;const q=mscale(m);railXY=railWays.map(w=>({old:w.old,pts:w.g.map(p=>ll2xy(m,p[0],p[1],q))}))}return railXY}
+function nearRail(x,y,md){let b=null;if(!doc.map.rail)return b;for(const w of rails()){let s=0;for(let i=1;i<w.pts.length;i++){const p=w.pts[i-1],q=w.pts[i],dx=q[0]-p[0],dy=q[1]-p[1],L=hyp(dx,dy);if(!L)continue;const u=Math.min(1,Math.max(0,((x-p[0])*dx+(y-p[1])*dy)/L/L)),X=p[0]+dx*u,Y=p[1]+dy*u,d=hyp(X-x,Y-y);if(d<md){md=d;b={x:X,y:Y,w,s:s+u*L}}s+=L}}return b}
+function drawRails(){const px=1/view.s;put('rail',doc.map.rail&&railWays.length?`<g pointer-events="none" fill="none" stroke-linejoin="round">${rails().map(w=>`<path d="${pathD(w.pts)}" stroke="${w.old?'#ffb020':'#ff4fd8'}" stroke-width="${f3(2.2*px)}" ${w.old?`stroke-dasharray="${f3(8*px)} ${f3(5*px)}"`:''}/>`).join('')}</g>`:'')}
+const f3=n=>+n.toPrecision(4);
+async function loadRails(){
+  const w=svg.clientWidth/view.s,h=svg.clientHeight/view.s,c=[[0,0],[w,0],[w,h],[0,h]].map(p=>xy2ll(doc.map,view.x+p[0],view.y+p[1])),b=bbox(c);
+  if((b[2]-b[0])*111>25||(b[3]-b[1])*111*cos(b[0]*D)>25){say('That view is too big. Zoom in to about 15 miles across or less.',6000);return}
+  const Q=`[out:json][timeout:25];way["railway"~"^(rail|light_rail|narrow_gauge|preserved|tram|subway|construction|abandoned|disused|razed|dismantled)$"](${b.map(v=>v.toFixed(5)).join()});out geom;`;
+  $('rails').disabled=true;say('Loading railway lines…',60000);let got=null;
+  for(const u of['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter']){try{const r=await fetch(u,{method:'POST',body:new URLSearchParams({data:Q}),signal:AbortSignal.timeout(30000)});if(!r.ok)continue;const j=await r.json();if(Array.isArray(j.elements)){got=j;break}}catch{}}
+  $('rails').disabled=false;if(!got){say('The OpenStreetMap server did not answer. It is often busy, so try again in a minute. You can still trace from the picture.',8000);return}
+  const ways=got.elements.filter(e=>Array.isArray(e.geometry)).map(e=>({id:e.id,old:/abandoned|disused|razed|dismantled/.test(e.tags?.railway)?1:0,g:e.geometry.filter(p=>p).map(p=>[+p.lat,+p.lon])})).filter(e=>e.g.length>1);
+  const ids=new Set(ways.map(e=>e.id));railWays=[...ways,...railWays.filter(e=>!ids.has(e.id))].slice(0,4000);railXY=null;try{localStorage.setItem('ho-map-rails',JSON.stringify(railWays))}catch{}
+  doc.map.rail=1;store();forms();tiles();draw();say(ways.length?`Loaded ${ways.length} railway lines.`:'OpenStreetMap has no railway lines in this view.')}
+
+// move the map under the table; with "keep" on, everything but the cutouts goes with it
+const riders=()=>$('keep').checked?doc.items.filter(i=>i.k!=='z'&&i.k!=='c'):[];
+function anchor(){const m=doc.map,c=[doc.W/2,doc.H/2];if(hyp(m.x-c[0],m.y-c[1])<3000)return;const l=xy2ll(m,...c);Object.assign(m,{lat:num(l[0],-84,84,0),lon:((l[1]+540)%360+360)%360-180,x:c[0],y:c[1]})}
+function moveMap(dx,dy){doc.map.x+=dx;doc.map.y+=dy;const l=riders();if(hyp(dx,dy)<9000)shift(l,dx,dy)}
+function turnMap(a){const m=doc.map,c=[doc.W/2,doc.H/2],p=tf({x:c[0],y:c[1],a},m.x-c[0],m.y-c[1]);m.x=p[0];m.y=p[1];m.rot=norm(m.rot+a);const l=riders();if(l.length)turn(l,a,c)}
+function goTo(la,lo){const had=doc.items.some(i=>i.k==='t');mut(()=>Object.assign(doc.map,{lat:num(la,-84,84,0),lon:num(lo,-180,180,0),x:doc.W/2,y:doc.H/2}));fit();draw();say(had?'Moved the map. Your track stayed on the table; Undo goes back.':'Zoom with the scroll wheel, drag to look around, then put the table where you want it.',7000)}
+
+function draw(){if(!raf)raf=requestAnimationFrame(()=>{raf=0;paint()})}
+function put(l,s){if(shown[l]!==s){shown[l]=s;G[l].innerHTML=s}}
+function paint(){if(!doc)return;const L=layers(doc,{grid:$('grid').checked,labels:$('labels').checked,ppi:view.s,map:doc.map.src!=='none'});for(const l in L)put(l,L[l]);G.track.setAttribute('opacity',doc.map.src==='none'?1:doc.map.top/100);drawRails();tiles();scaleBar();overlay()}
+const outline=i=>i.k==='z'?pathD(i.pts,1):i.k==='r'?(()=>{const a=Math.atan2(i.y2-i.y1,i.x2-i.x1)/D;return pathD(boxPts({x:(i.x1+i.x2)/2,y:(i.y1+i.y2)/2,a,w:hyp(i.x2-i.x1,i.y2-i.y1),d:i.w}),1)})():i.k==='v'?pathD(boxPts({x:i.x,y:i.y,a:0,w:2*i.r,d:2*i.r}),1):i.k==='c'?(()=>{const p=carPos(doc,i);return p?pathD(boxPts({...p,w:i.len,d:1.5}),1):''})():pathD(boxPts(i),1);
+const HANDLES=i=>i.k==='z'?i.pts.map((p,n)=>[p[0],p[1],'v'+n]).concat(i.pts.map((p,n)=>{const q=i.pts[(n+1)%i.pts.length];return[(p[0]+q[0])/2,(p[1]+q[1])/2,'e'+n]})):i.k==='r'?[[i.x1,i.y1,'v0'],[i.x2,i.y2,'v1']]:i.k==='f'||i.k==='p'||(i.k==='b'&&i.g==='own')?[[...tf(i,i.w/2,i.d/2),'s'],[...tf(i,0,-i.d/2-14/view.s),'a']]:i.k==='b'?[[...tf(i,0,-i.d/2-14/view.s),'a']]:[];
+function overlay(){
+  const px=1/view.s;let s='';
+  for(const i of S())s+=i.k==='t'?geo(i).routes.map(r=>`<path d="${pathD(r)}" fill="none" stroke="#ffd23e" stroke-opacity=".6" stroke-width="${f(Math.max(1.9,5*px))}"/>`).join(''):`<path d="${outline(i)}" fill="rgba(255,210,62,.12)" stroke="#ffd23e" stroke-width="${f(2.2*px)}"/>`;
+  const trackMode=armed&&['t','join'].includes(armed.k)||S().some(i=>i.k==='t');
+  for(const p of openEnds(doc.items))s+=`<circle data-port="${p.id}:${p.i}" cx="${f(p.x)}" cy="${f(p.y)}" r="${f((trackMode?6:3.5)*px)}" fill="${joinA&&joinA.id===p.id&&joinA.i===p.i?'#ffd23e':'#39a0ff'}" stroke="#fff" stroke-width="${f(1.5*px)}"/>`;
+  if(sel.size===1){const i=S()[0];s+=HANDLES(i).map(h=>`<circle data-h="${h[2]}" cx="${f(h[0])}" cy="${f(h[1])}" r="${f((h[2][0]==='e'?5:7)*px)}" fill="${h[2]==='a'?'#ffd23e':'#fff'}" stroke="#1d1d1d" stroke-width="${f(1.5*px)}" style="cursor:${h[2]==='a'?'grab':'move'}"/>`).join('')}
+  if(ghost)s+=`<g opacity=".7" pointer-events="none">${ghost.map(i=>i.k==='t'?geo(i).routes.map(r=>`<path d="${pathD(r)}" fill="none" stroke="${i.bad?'#ff4b3a':'#ffd23e'}" stroke-width="${f(Math.max(1.6,4*px))}"/><path d="${pathD(r)}" fill="none" stroke="#3a2d22" stroke-width=".9"/>`).join(''):i.k==='b'?dBld(i):`<path d="${outline(i)}" fill="rgba(255,210,62,.4)" stroke="#ffd23e" stroke-width="${f(2*px)}"/>`).join('')}</g>`;
+  if(armed?.k==='trace')s+=trace.map(p=>`<circle cx="${f(p[0])}" cy="${f(p[1])}" r="${f3(4*px)}" fill="#fff" stroke="#1d1d1d" stroke-width="${f3(1.5*px)}"/>`).join('');
+  if(doc.map.src!=='none'&&view.s<5)s=`<g pointer-events="none">${doc.items.filter(i=>i.k==='t'&&!sel.has(i.id)).map(i=>geo(i).routes.map(r=>`<path d="${pathD(r)}" fill="none" stroke="#5fe3ff" stroke-width="${f3(3*px)}"/>`).join('')).join('')}</g>`+s;
+  if(lineA)s+=`<path d="${pathD(lineA)}" stroke="#1d1d1d" stroke-width="${f3(5*px)}"/><path d="${pathD(lineA)}" stroke="#7ce0ff" stroke-width="${f3(2.5*px)}"/>`;
+  if(drag?.m==='marq')s+=`<path d="${pathD([[drag.a[0],drag.a[1]],[drag.b[0],drag.a[1]],[drag.b[0],drag.b[1]],[drag.a[0],drag.b[1]]],1)}" fill="rgba(57,160,255,.15)" stroke="#39a0ff" stroke-width="${f(1.5*px)}"/>`;
+  put('over',s);
+}
+function runChecks(){issues=check(doc);const n=issues.length,open=openEnds(doc.items).length;$('chkh').textContent=n?`${n} thing${n>1?'s':''} to fix`:'Checks: no conflicts found';
+  $('chk').replaceChildren(...issues.slice(0,40).map(q=>{const li=document.createElement('li'),b=document.createElement('button');b.type='button';b.textContent=q.m;b.onclick=()=>{sel=new Set(q.ids);setTab('sel');const o=by(q.ids[0]),c=ctrOf([o]);view.x=c[0]-svg.clientWidth/view.s/2;view.y=c[1]-svg.clientHeight/view.s/2;setView();draw();side()};li.append(b);return li}));
+  const T=doc.items.filter(i=>i.k==='t'),cv=T.filter(t=>t.t==='c').map(t=>t.R),len=T.reduce((s,t)=>s+geo(t).len,0);let ar=0,tot=0;for(let x=1;x<doc.W;x+=3)for(let y=1;y<doc.H;y+=3){tot++;if(onTable(doc,x,y))ar++}
+  const st=[[cv.length?f(Math.min(...cv)):'—',cv.length?'in':'','Tightest curve'],[Math.round(len/12),'ft','Track'],[T.filter(t=>t.t==='w').length,'','Turnouts'],[open,'','Open ends'],[doc.items.filter(i=>i.k==='b').length,'','Buildings'],[Math.round(ar/tot*doc.W*doc.H/144),'sq ft','Table area']];
+  $('stats').innerHTML=st.map(([v,u,l])=>`<div><b>${v}${u?`<small>${u}</small>`:''}</b><span>${l}</span></div>`).join('');
+  $('name').textContent=doc.name;$('sub').textContent=`${ftin(doc.W)} × ${ftin(doc.H)} table, covering ${dist(realFt(doc.map,doc.W))} × ${dist(realFt(doc.map,doc.H))} of ground`}
+const ftin=v=>{const a=Math.floor(v/12+1e-6),b=f(v-a*12);return(a?a+' ft':'')+(b?(a?' ':'')+b+' in':'')};
+
+// moving things
+function ctrOf(l){let q=[];for(const i of l){if(!i)continue;if(i.k==='z')q.push(...i.pts);else if(i.k==='r')q.push([i.x1,i.y1],[i.x2,i.y2]);else if(i.k==='t')geo(i).routes.forEach(r=>q.push(...r));else if(i.k==='c'){const p=carPos(doc,i);if(p)q.push([p.x,p.y])}else q.push([i.x,i.y])}if(!q.length)return[doc.W/2,doc.H/2];const b=bbox(q);return[(b[0]+b[2])/2,(b[1]+b[3])/2]}
+function shift(l,dx,dy){for(const i of l){if(i.k==='z')i.pts=i.pts.map(p=>[p[0]+dx,p[1]+dy]);else if(i.k==='r'){i.x1+=dx;i.x2+=dx;i.y1+=dy;i.y2+=dy}else if(i.k!=='c'){i.x+=dx;i.y+=dy}}}
+function turn(l,a,c=ctrOf(l)){const o={x:c[0],y:c[1],a},r=(x,y)=>tf(o,x-c[0],y-c[1]);for(const i of l){if(i.k==='z')i.pts=i.pts.map(p=>r(...p));else if(i.k==='r'){[i.x1,i.y1]=r(i.x1,i.y1);[i.x2,i.y2]=r(i.x2,i.y2)}else if(i.k==='c'){i.rv=i.rv?0:1}else{[i.x,i.y]=r(i.x,i.y);if(i.k!=='v')i.a=norm(i.a+a)}}}
+function trackSnap(l){const T=l.filter(i=>i.k==='t');if(!T.length)return;const ids=new Set(T.map(t=>t.id)),op=openEnds(doc.items),mine=op.filter(p=>ids.has(p.id)),oth=op.filter(p=>!ids.has(p.id));let best=null,bd=Math.max(1.2,14/view.s);
+  for(const p of mine)for(const q of oth){const d=hyp(p.x-q.x,p.y-q.y);if(d<bd&&Math.abs(adiff(p.a,q.a+180))<50){bd=d;best=[p,q]}}
+  if(best){const[p,q]=best;turn(l,adiff(q.a+180,p.a),[p.x,p.y]);shift(l,q.x-p.x,q.y-p.y)}}
+const run=id=>{const T=doc.items.filter(t=>t.k==='t'),got=new Set([id]),q=[by(id)];while(q.length){const a=geo(q.pop()).ports;for(const t of T)if(!got.has(t.id)&&geo(t).ports.some(p=>a.some(o=>meets(o,p)))){got.add(t.id);q.push(t)}}return got};
+const half=v=>Math.round(v*2)/2;
+function nearTrack(x,y,m=3){let b=null;for(const t of doc.items)if(t.k==='t')geo(t).routes.forEach((r,ri)=>{const L=plen(r);for(let s=0;s<=L;s+=.25){const p=along(r,s),d=hyp(p.x-x,p.y-y);if(d<m){m=d;b={t:t.id,r:ri,s}}}});return b}
+
+// adding things
+const HINT={slide:'Drag the map under the table.',level:'Drag along the real track. The map turns so that line runs level with the table.',measure:'Drag to measure.',trace:'Click along the real track. Drag to look around.',follow:'Click a railway line to lay track along it.',cut:'Click track to cut it in two.',s:'Click to place. Near a blue end it snaps on. Esc or the same button stops.',zone:'Drag a rectangle where there is no table.',road:'Drag from one end of the road to the other.',join:'Click two blue ends to join them with NMRA-radius curves.',field:'Drag a rectangle.',lot:'Drag a rectangle.',plat:'Drag a rectangle.',pond:'Drag a rectangle for the pond.',wood:'Drag to paint trees.',car:'Click on track.',loco:'Click on track.',b:'Click to place. [ and ] turn it. Esc or the same button stops.'};
+function arm(k,kit){
+  if(armed?.k==='trace'){endTrace();if(k==='trace'){armed=null;hint();draw();side();return}}
+  const same=armed&&armed.id===k+(kit?.p||'');armed=null;lineA=null;trace=[];ghost=null;joinA=null;if(!same){
+    const R=num($('a-R').value,4,2000,22),A=num($('a-A').value,1,180,30),N=+$('a-N').value,t={s:{t:'s',L:num($('a-L').value,.25,96,9)},cl:{t:'c',R,A,f:-1},cr:{t:'c',R,A,f:1},wl:{t:'w',N,f:-1},wr:{t:'w',N,f:1},x:{t:'x',L:5,A:num($('a-X').value,10,90,90)}}[k];
+    armed=t?{k:'t',o:{k:'t',a:lastRot,...t}}:kit?{k:'b',o:{k:'b',p:kit.p,name:kit.n,w:kit.w,d:kit.d,sh:kit.s,g:kit.g,a:lastRot,c:Math.floor(Math.random()*30)}}:k==='own'?{k:'b',o:{k:'b',p:'',name:$('own-n').value.trim()||'Building',w:num($('own-w').value,.5,60,6),d:num($('own-d').value,.5,60,4),sh:'flat',g:'own',a:lastRot,c:1}}:{k};
+    armed.id=k+(kit?.p||'');sel.clear();if(k==='follow'&&!railWays.length){armed=null;say('Load the railway lines first, on the Map tab.',5000)}}
+  hint();draw();side()}
+function hint(){$('hint').textContent=armed?HINT[armed.k==='t'?'s':armed.k]||'Click to place. Esc or the same button stops.':'';svg.classList.toggle('arm',!!armed);for(const b of document.querySelectorAll('[data-arm],[data-kit]'))b.setAttribute('aria-pressed',!!armed&&armed.id===(b.dataset.arm||'kit'+b.dataset.kit))}
+// tracing: points are kept until the trace ends, and the whole chain is refitted at each click
+function snapPt(x,y){const g=10/view.s;let b=null,bd=Math.max(.6,g);for(const p of openEnds(doc.items)){const d=hyp(p.x-x,p.y-y);if(d<bd){bd=d;b=p}}if(b)return Object.assign([b.x,b.y],{end:b.a});const r=nearRail(x,y,g);return r?[r.x,r.y]:[x,y]}
+function fitTrace(l){const a=l[0].end,b=l.length>1?l.at(-1).end:undefined;return fitTrack(l,a,b===undefined?undefined:norm(b+180))}
+function traceGhost(x,y){const l=trace.slice();if(x!==undefined){const p=snapPt(x,y);if(!l.length||hyp(p[0]-l.at(-1)[0],p[1]-l.at(-1)[1])>Math.max(.3,5/view.s))l.push(p)}
+  if(l.length<2){$('hint').textContent=trace.length?'Click the next point along the track.':'Click where the track starts. Drag to look around.';return null}
+  const t=fitTrace(l);if(!t){$('hint').textContent='Track cannot turn back that sharply. Try another point.';return null}
+  const min=RP11.find(c=>c[0]===doc.cls)[1],R=tightest(t);for(const p of t)p.bad=p.t==='c'&&p.R<min-.01;
+  $('hint').textContent=`${R<20000?'Tightest '+curveText(doc.map,R):'Straight'}. Click the last point again or press Enter to finish, Backspace to undo a point.`;return t}
+function layAll(l,m){mut(()=>{sel=new Set(l.map(({id,bad,...t})=>add(t).id))});say(m,6000)}
+function endTrace(){const l=trace;trace=[];ghost=null;if(l.length>1){const t=fitTrace(l);if(t?.length)layAll(t,`Laid ${ftin(Math.round(t.reduce((s,p)=>s+geo(p).len,0)))} of track.`)}draw()}
+function tap(x,y){
+  if(armed.k==='trace'){const p=snapPt(x,y),q=trace.at(-1);if(q&&hyp(p[0]-q[0],p[1]-q[1])<=Math.max(.3,5/view.s)){if(trace.length>1){endTrace();ghost=traceGhost()}return}
+    if(trace.length&&!fitTrace([...trace,p])){say('Track cannot turn back that sharply.');return}
+    trace.push(p);if(p.end!==undefined&&trace.length>1)endTrace();ghost=traceGhost();draw();return}
+  if(armed.k==='follow'){const r=nearRail(x,y,16/view.s);if(!r){say('No railway line there. Click on a coloured line.');return}const p=railRun(r,onTable(doc,r.x,r.y)),t=p.length>1&&fitTrack(p);if(!t||!t.length){say('That line is too short or too crooked to follow. Trace it by clicking instead.',5000);return}
+    const R=tightest(t);layAll(t,`Laid ${ftin(Math.round(t.reduce((s,q)=>s+geo(q).len,0)))} of track. ${R<20000?'Tightest '+curveText(doc.map,R)+'.':''}`);return}
+  if(armed.k==='cut'){const n=nearTrack(x,y,Math.max(1,12/view.s)),t=n&&by(n.t);if(!t){say('Click on a straight or curve.');return}if(t.t!=='s'&&t.t!=='c'){say('Only straights and curves can be cut.');return}
+    const L=geo(t).len,s=n.s;if(s<.25||L-s<.25){say('Too close to the end of that piece.');return}
+    mut(()=>{const e=along(geo(t).routes[0],s),o={...t};if(t.t==='s'){t.L=s;Object.assign(o,{L:L-s,x:e.x,y:e.y})}else{const A=t.A*s/L;t.A=A;const g=geo(t).ports[1];Object.assign(o,{A:o.A-A,x:g.x,y:g.y,a:g.a})}delete t.b;const w=add(o);for(const c of doc.items)if(c.k==='c'&&c.t===t.id&&c.s>s){c.t=w.id;c.s-=s}});say('Cut. Delete or move either side, or put a turnout in the gap.',5000)}}
+// the stretch of a railway line around a click, as evenly spaced points: the part on the table, or 25 ft each way
+function railRun(r,tab){const P0=r.w.pts,L=plen(P0),ok=s=>{const p=along(P0,s);return tab?onTable(doc,p.x,p.y):Math.abs(s-r.s)<300};let a=r.s,b=r.s;while(a>0&&ok(Math.max(0,a-.5)))a=Math.max(0,a-.5);while(b<L&&ok(Math.min(L,b+.5)))b=Math.min(L,b+.5);
+  if(b-a<1)return[];
+  // mapped points wander a little: smooth them, then add back what smoothing took off the curves (2S - S*S)
+  const st=2,sg=14/st,K=Math.ceil(3*sg),m=Math.max(1,Math.ceil((b-a)/st)),h=(b-a)/m,raw=[];
+  const at=s=>{if(s<0||s>L){const e=along(P0,s<0?0:L),q=along(P0,s<0?Math.min(L,-s):Math.max(0,2*L-s));return[2*e.x-q.x,2*e.y-q.y]}const p=along(P0,s);return[p.x,p.y]};
+  for(let i=-2*K;i<=m+2*K;i++)raw.push(at(a+i*h));
+  const blur=l=>l.slice(K,-K).map((_,i)=>{let x=0,y=0,w=0;for(let j=-K;j<=K;j++){const g=Math.exp(-j*j/2/sg/sg),p=l[i+K+j];x+=p[0]*g;y+=p[1]*g;w+=g}return[x/w,y/w]});
+  const s1=blur(raw),s2=blur(s1),n=Math.max(1,Math.round((b-a)/36)),o=[];for(let i=0;i<=n;i++){const k=Math.round(m*i/n),p=s1[k+K],q=s2[k];o.push([2*p[0]-q[0],2*p[1]-q[1]])}return o}
+function ghostAt(x,y){
+  if(armed.k==='trace')return traceGhost(x,y);
+  if(armed.k==='t'){let t={...armed.o,id:-1,x,y},best=null,bd=Math.max(3,22/view.s);cache.delete(-1);for(const p of openEnds(doc.items)){const d=hyp(p.x-x,p.y-y);if(d<bd){bd=d;best=p}}
+    if(best)t=snapTo(t,(armed.port||0)%geo(t).ports.length,best);else{const g=geo(t).routes[0],m=along(g,plen(g)/2);t.x+=x-m.x;t.y+=y-m.y}cache.delete(-1);return[t]}
+  if(armed.k==='b')return[{...armed.o,x:half(x),y:half(y),id:-1}];
+  if(armed.k==='tree'||armed.k==='con')return[{k:'v',x,y,r:1.1,c:armed.k==='con'?3:0,id:-1}];return null}
+function rectItem(k,a,b){const x=(a[0]+b[0])/2,y=(a[1]+b[1])/2,w=Math.abs(a[0]-b[0]),d=Math.abs(a[1]-b[1]);if(w<.5||d<.5)return null;
+  if(k==='zone')return{k:'z',name:'Aisle',pts:[[x-w/2,y-d/2],[x+w/2,y-d/2],[x+w/2,y+d/2],[x-w/2,y+d/2]]};
+  if(k==='pond')return{k:'p',x,y,w,d,a:0,s:1+Math.floor(Math.random()*999)};return{k:'f',x,y,w,d,a:0,c:k==='field'?CROPS[0]:k,name:{field:'Field',lot:'Team track',plat:'Platform'}[k]}}
+const roadEnd=(a,b)=>{const L=hyp(b[0]-a[0],b[1]-a[1]),g=Math.atan2(b[1]-a[1],b[0]-a[0])/D,q=Math.round(g/15)*15;return Math.abs(g-q)<4?[a[0]+cos(q*D)*L,a[1]+sin(q*D)*L]:b};
+function joinEnds(p,q){
+  const min=RP11.find(c=>c[0]===doc.cls)[1],dir=hyp(p.x-q.x,p.y-q.y);if(meets(p,q))return;
+  for(const R of WIDE.filter(r=>r>=min).reverse())for(const j of joins(p,q,R)){if(j.turn>200||j.len>dir*1.9+6)continue;const ps=joinPieces(p,q,R,j);if(!ps.length||!meets(geo(ps.at(-1)).ports[1],q))continue;if(ps.some(t=>geo(t).routes[0].some(z=>!onTable(doc,z[0],z[1]))))continue;
+    mut(()=>{sel=new Set(ps.map(({id,...t})=>add(t).id))});say(j.turn<.01?'Joined with straight track.':`Joined with ${R} in radius curves.`);return}
+  say(`No join fits on the table at ${min} in radius or wider. Move an end, or pick a smaller equipment class.`,6000)}
+function placeAt(x,y){
+  const k=armed.k;if(k==='t'||k==='b'||k==='tree'||k==='con'){const[g]=ghostAt(x,y);mut(()=>{const{id,...o}=g;if(o.k==='v')o.r=.9+Math.random()*.6;const n=add(o);sel=new Set([n.id]);if(k==='t')lastRot=n.a});if(k==='t'){ghost=null}}
+  else if(k==='car'||k==='loco'){const n=nearTrack(x,y);if(!n){say('Cars go on track. Click on or beside a track.');return}mut(()=>add({k:'c',...n,ty:k,len:k==='loco'?7.2:6,c:k==='loco'?'#2f3c4f':CARS[Math.floor(Math.random()*8)],rv:0}))}}
+const paintWood=(x,y)=>{for(let i=0;i<2;i++){const a=Math.random()*7,r=Math.random()*3,px=x+cos(a)*r,py=y+sin(a)*r,R=.7+Math.random()*.7;if(onTable(doc,px,py)&&!doc.items.some(t=>t.k==='v'?hyp(t.x-px,t.y-py)<(t.r+R)*.6:t.k==='b'?boxDist(t,px,py)<R*.7:false)&&!nearTrack(px,py,R+.8))add({k:'v',x:px,y:py,r:R,c:Math.random()<.2?3:Math.floor(Math.random()*3)})}};
+
+svg.addEventListener('pointerdown',e=>{
+  if(e.button>1)return;svg.focus({preventScroll:true});try{svg.setPointerCapture(e.pointerId)}catch{}ptrs.set(e.pointerId,[e.clientX,e.clientY]);const[x,y]=curv(e),b=snap(),t=e.target;
+  if(ptrs.size===2){if(drag?.before&&drag.moved)doc=JSON.parse(drag.before);const v=[...ptrs.values()];drag={m:'pinch',d:hyp(v[0][0]-v[1][0],v[0][1]-v[1][1])};draw();return}
+  const pan={m:'pan',c:[e.clientX,e.clientY],v:{...view}};
+  if(e.button===1){e.preventDefault();drag=pan;return}
+  const port=t.closest?.('[data-port]')?.dataset.port,h=t.closest?.('[data-h]')?.dataset.h,id=+t.closest?.('[data-id]')?.dataset.id;
+  if(armed){const k=armed.k;if(['trace','follow','cut'].includes(k)){drag={...pan,tap:1};return}
+    if(k==='slide'){drag={m:'slide',before:b,a:[x,y]};return}
+    if(k==='level'||k==='measure'){lineA=[[x,y],[x,y]];drag={m:'line',a:[x,y]};draw();return}
+    if(k==='join'){let p=null,bd=20/view.s+1;for(const q of openEnds(doc.items)){const d=hyp(q.x-x,q.y-y);if(d<bd){bd=d;p=q}}if(!p){drag=pan;return}if(!joinA||(joinA.id===p.id&&joinA.i===p.i)){joinA=p;draw()}else{const a=joinA;joinA=null;joinEnds(a,p)}drag=null;return}
+    if(['zone','road','field','lot','plat','pond'].includes(k)){const s=k==='zone'?[Math.round(x),Math.round(y)]:[x,y];drag={m:'draw',a:s,b:s};return}
+    if(k==='wood'){drag={m:'wood',before:b};paintWood(x,y);draw();return}
+    drag={m:'place'};ghost=ghostAt(x,y);draw();return}
+  if(h){const i=S()[0];drag={m:'h',h,i,before:b,o:JSON.parse(JSON.stringify(i)),a:[x,y]};return}
+  const pid=port?+port.split(':')[0]:id;
+  if(pid&&by(pid)){if(e.shiftKey){sel.has(pid)?sel.delete(pid):sel.add(pid);draw();side();return}
+    if(!sel.has(pid))sel=new Set([pid]);drag={m:'move',before:b,a:[x,y],items:JSON.parse(JSON.stringify(S()))};setTab('sel');draw();return}
+  if(e.shiftKey){drag={m:'marq',a:[x,y],b:[x,y]};return}drag=pan});
+function move(e){
+  if(ptrs.has(e.pointerId))ptrs.set(e.pointerId,[e.clientX,e.clientY]);const[x,y]=curv(e);hoverPt=[x,y];
+  if(!drag){if(armed&&e.pointerType!=='touch'){ghost=ghostAt(x,y);draw()}return}
+  const d=drag;d.moved||=d.c?hyp(e.clientX-d.c[0],e.clientY-d.c[1])>4:d.a?hyp(x-d.a[0],y-d.a[1])*view.s>4:true;
+  if(d.m==='pinch'){const v=[...ptrs.values()];if(v.length<2)return;const n=hyp(v[0][0]-v[1][0],v[0][1]-v[1][1]),c=curv({clientX:(v[0][0]+v[1][0])/2,clientY:(v[0][1]+v[1][1])/2});zoom(n/d.d,...c);d.d=n;return}
+  if(!d.moved)return;
+  if(d.m==='pan'){view.x=d.v.x-(e.clientX-d.c[0])/view.s;view.y=d.v.y-(e.clientY-d.c[1])/view.s;setView();return}
+  if(d.m==='slide'){doc=JSON.parse(d.before);moveMap(x-d.a[0],y-d.a[1]);tiles();draw();return}
+  if(d.m==='line'){const p=armed.k==='measure'?[x,y]:snapPt(x,y);lineA=[lineA[0],p];const L=hyp(p[0]-lineA[0][0],p[1]-lineA[0][1]);if(armed.k==='measure')$('hint').textContent=`${ftin(L)} on the table, ${dist(realFt(doc.map,L))} real`;draw();return}
+  if(d.m==='place')ghost=ghostAt(x,y);
+  else if(d.m==='wood')paintWood(x,y);
+  else if(d.m==='marq')d.b=[x,y];
+  else if(d.m==='draw'){d.b=armed.k==='zone'?[Math.round(x),Math.round(y)]:armed.k==='road'?roadEnd(d.a,[x,y]):[x,y];const r=armed.k==='road'?{k:'r',x1:d.a[0],y1:d.a[1],x2:d.b[0],y2:d.b[1],w:RW}:rectItem(armed.k,d.a,d.b);ghost=r?[r]:null}
+  else if(d.m==='move'){const l=[];for(const o of d.items){const i=by(o.id);if(i){Object.assign(i,JSON.parse(JSON.stringify(o)));l.push(i)}}let dx=x-d.a[0],dy=y-d.a[1];const f0=l[0];if(l.length===1&&f0.k==='c'){const n=nearTrack(x,y,8);if(n)Object.assign(f0,n)}else{if(f0.k==='z'){dx=Math.round(dx);dy=Math.round(dy)}else if(!l.some(i=>i.k==='t')){dx=half(dx);dy=half(dy)}shift(l,dx,dy);trackSnap(l)}}
+  else if(d.m==='h'){const i=d.i,o=d.o,n=+d.h.slice(1);
+    if(d.h==='a'){let a=Math.atan2(y-i.y,x-i.x)/D+90;const q=Math.round(a/15)*15;if(Math.abs(a-q)<4)a=q;i.a=norm(a);lastRot=i.a}
+    else if(d.h==='s'){const c=tf(o,-o.w/2,-o.d/2),v=toLocal({x:c[0],y:c[1],a:o.a},x,y);i.w=Math.max(.5,half(v[0]));i.d=Math.max(.5,half(v[1]));const m=tf({x:c[0],y:c[1],a:o.a},i.w/2,i.d/2);i.x=m[0];i.y=m[1]}
+    else if(i.k==='r'){const p=n?[o.x1,o.y1]:[o.x2,o.y2],q=roadEnd(p,[x,y]);if(n)[i.x2,i.y2]=q;else[i.x1,i.y1]=q}
+    else if(d.h[0]==='v'){i.pts[n]=[Math.round(x),Math.round(y)];const L=o.pts.length;if(L===4&&bbox(o.pts).length&&o.pts.every((p,j)=>{const q=o.pts[(j+1)%4];return p[0]===q[0]||p[1]===q[1]})&&!e.altKey)for(const j of[(n+1)%4,(n+3)%4])i.pts[j]=o.pts[j][0]===o.pts[n][0]?[Math.round(x),o.pts[j][1]]:[o.pts[j][0],Math.round(y)]}
+    else{const p=o.pts[n],q=o.pts[(n+1)%o.pts.length],L=hyp(q[0]-p[0],q[1]-p[1])||1,u=[-(q[1]-p[1])/L,(q[0]-p[0])/L],s=Math.round((x-d.a[0])*u[0]+(y-d.a[1])*u[1]);i.pts[n]=[p[0]+u[0]*s,p[1]+u[1]*s];i.pts[(n+1)%o.pts.length]=[q[0]+u[0]*s,q[1]+u[1]*s]}}
+  draw()}
+svg.addEventListener('pointermove',move);
+function up(e){
+  if(e.type==='pointerup'&&drag&&drag.m!=='pinch'&&drag.m!=='wood')move(e); // the last moves may have been merged away
+  ptrs.delete(e.pointerId);const d=drag;if(!d)return;if(d.m==='pinch'){if(!ptrs.size)drag=null;return}drag=null;const[x,y]=curv(e);
+  if(e.type==='pointercancel'){lineA=null;if(d.before){doc=JSON.parse(d.before)}ghost=null;draw();return}
+  if(d.tap){if(!d.moved)tap(x,y);return}
+  if(d.m==='line'){if(armed?.k==='level'){const[p,q]=lineA;lineA=null;if(hyp(p[0]-q[0],p[1]-q[1])*view.s<15){say('Drag a longer line.');draw();return}let a=-dirOf(p,q);if(a>90)a-=180;if(a<-90)a+=180;armed=null;hint();mut(()=>turnMap(a));forms()}return}
+  if(d.m==='slide'){anchor();if(d.moved)changed(d.before);forms();return}
+  if(d.m==='pan'&&!d.moved&&!armed){sel.clear();draw();side()}
+  else if(d.m==='place')placeAt(x,y);
+  else if(d.m==='draw'){ghost=null;if(!d.moved){say('Drag to draw it.');draw();return}const r=armed.k==='road'?{k:'r',x1:d.a[0],y1:d.a[1],x2:d.b[0],y2:d.b[1],w:RW}:rectItem(armed.k,d.a,d.b);if(r&&(r.k!=='r'||hyp(r.x1-r.x2,r.y1-r.y2)>1)){mut(()=>{const n=add(r);sel=new Set([n.id])});armed=null;hint();setTab('sel')}draw()}
+  else if(d.m==='marq'){const b=bbox([d.a,d.b]);for(const i of doc.items){if(i.k==='z')continue;const c=ctrOf([i]);if(c[0]>=b[0]&&c[0]<=b[2]&&c[1]>=b[1]&&c[1]<=b[3])sel.add(i.id)}setTab('sel');draw();side()}
+  else if(d.before){if(snap()!==d.before)changed(d.before);else{side();draw()}}}
+svg.addEventListener('pointerup',up);svg.addEventListener('pointercancel',up);
+svg.addEventListener('pointerleave',()=>{if(!drag&&ghost){ghost=armed?.k==='trace'?traceGhost():null;draw()}});
+svg.addEventListener('dblclick',e=>{const id=+e.target.closest('[data-id]')?.dataset.id,i=id&&by(id);if(!armed&&i?.k==='t'){sel=run(id);say(`${sel.size} connected track pieces selected.`);draw();side()}});
+svg.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(-Math.max(-120,Math.min(120,e.deltaMode?e.deltaY*30:e.deltaY))*(e.ctrlKey?.004:.002)),...curv(e))},{passive:false});
+
+function remove(){if(!sel.size)return;const l=S(),t=new Set(l.filter(i=>i.k==='t').map(i=>i.id));mut(()=>{doc.items=doc.items.filter(i=>!sel.has(i.id)&&!(i.k==='c'&&t.has(i.t)))});sel.clear();side();draw();say(`Removed ${l.length} item${l.length>1?'s':''}. Undo brings ${l.length>1?'them':'it'} back.`)}
+function rotate(a){if(armed?.o){armed.o.a=norm(armed.o.a+a);lastRot=armed.o.a;if(hoverPt)ghost=ghostAt(...hoverPt);draw();return}if(sel.size)mut(()=>turn(S(),a))}
+function dupe(){const l=S().filter(i=>i.k!=='c');if(l.length)mut(()=>{sel=new Set(l.map(i=>{const n=add(JSON.parse(JSON.stringify(i)));shift([n],3,3);return n.id}))})}
+addEventListener('keydown',e=>{
+  if(e.target.matches?.('input,select,textarea'))return;const k=e.key.toLowerCase(),c=e.ctrlKey||e.metaKey;let ok=true;
+  if(c&&k==='z')e.shiftKey?step(redoS,undoS):step(undoS,redoS);else if(c&&k==='y')step(redoS,undoS);else if(c&&k==='d')dupe();else if(c)ok=false;
+  else if(k==='enter'&&armed?.k==='trace'){endTrace();ghost=traceGhost()}else if(k==='backspace'&&armed?.k==='trace'){trace.pop();ghost=traceGhost();draw()}
+  else if(k==='delete'||k==='backspace')remove();else if(k==='escape'){trace=[];lineA=null;armed=null;ghost=null;joinA=null;sel.clear();hint();draw();side()}
+  else if(k==='[')rotate(e.shiftKey?-1:-15);else if(k===']')rotate(e.shiftKey?1:15);
+  else if(k==='f'&&armed?.o?.f){armed.o.f*=-1;if(hoverPt)ghost=ghostAt(...hoverPt);draw()}else if(k==='e'&&armed?.k==='t'){armed.port=(armed.port||0)+1;if(hoverPt)ghost=ghostAt(...hoverPt);draw()}
+  else if(k.startsWith('arrow')&&sel.size&&document.activeElement===svg){const q=e.shiftKey?1:.25;mut(()=>shift(S(),k==='arrowleft'?-q:k==='arrowright'?q:0,k==='arrowup'?-q:k==='arrowdown'?q:0))}else ok=false;
+  if(ok)e.preventDefault()});
+
+// side panel
+function setTab(t){tab=t;for(const b of document.querySelectorAll('[data-tab]'))b.setAttribute('aria-selected',b.dataset.tab===t);for(const n of['map','room','add','sel','file'])$('p-'+n).hidden=n!==t;side()}
+for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>setTab(b.dataset.tab);
+const KN={t:'Track',b:'Building',r:'Road',v:'Tree',f:'Lot or field',p:'Pond',c:'Rolling stock',z:'Area without layout'};
+const fld=(id,l,v,a='')=>`<div><label for="${id}">${l}</label><input id="${id}" data-f value="${esc(v)}" ${a}></div>`,nf=(id,l,v,a='')=>fld(id,l,f(v),'type="number" step="any" '+a),opt=(id,l,v,o)=>`<div><label for="${id}">${l}</label><select id="${id}" data-f>${o.map(q=>`<option value="${esc(q[0])}" ${String(q[0])===String(v)?'selected':''}>${esc(q[1])}</option>`).join('')}</select></div>`;
+let sideKey='';
+function side(){
+  if(!doc)return;$('undo').disabled=!undoS.length;$('redo').disabled=!redoS.length;for(const b of['rotl','rotr'])$(b).disabled=!sel.size&&!armed?.o;for(const b of['dup','del'])$(b).disabled=!sel.size;
+  if(tab==='room'){$('zlist').replaceChildren(...doc.items.filter(i=>i.k==='z').map(z=>{const b=document.createElement('button'),q=bbox(z.pts);b.type='button';b.style.cssText='width:100%;text-align:left;margin-top:6px';b.textContent=`${z.name}: ${ftin(q[2]-q[0])} × ${ftin(q[3]-q[1])}`;b.onclick=()=>{sel=new Set([z.id]);setTab('sel');draw()};return b}))}
+  if(tab!=='sel'){sideKey='';return}
+  const l=S(),key=JSON.stringify(l);if(key===sideKey)return;sideKey=key;let s='';
+  if(!l.length)s='<h3>Nothing selected</h3><p class="sub">Click anything on the plan to select it, then drag to move it. Shift-click or shift-drag selects more. Double-click track to select everything connected to it. Drag the map to pan; scroll to zoom.</p><p class="sub">Keys: Delete, [ and ] to rotate, arrows to nudge, Ctrl+Z, Ctrl+D, Esc. While placing track, F flips it and E changes which end joins.</p>';
+  else if(l.length>1){const n={};for(const i of l)n[KN[i.k]]=(n[KN[i.k]]||0)+1;s=`<h3>${l.length} items selected</h3><p class="sub">${Object.entries(n).map(([k,v])=>`${v} × ${k.toLowerCase()}`).join(', ')}</p>`}
+  else{const i=l[0],k=KIT[i.p];s=`<h3>${i.k==='t'?{s:'Straight',c:'Curve',w:'Turnout',x:'Crossing'}[i.t]:KN[i.k]}</h3>`;
+    if(i.k==='b'){s+=k?`<p class="sub">${esc(k.m)} ${esc(k.p)}, ${f(i.w)} × ${f(i.d)} in</p>`:'';s+=fld('e-name','Name',i.name,'maxlength="60"');if(!k)s+=`<div class="p2">${nf('e-w','Width, in',i.w)}${nf('e-d','Depth, in',i.d)}</div>`;s+=opt('e-p','Swap for another kit',i.p,[['','Not a listed kit'],...KITS.map(q=>[q.p,`${q.n} (${q.p})`])])}
+    if(i.k==='f'){s+=fld('e-name','Name',i.name,'maxlength="60"')+opt('e-c','Surface',i.c,[['lot','Gravel'],['plat','Platform'],['#bfa65a','Wheat'],['#9aa748','Hay'],['#8b6a4a','Ploughed'],['#a7b05a','Pasture']])}
+    if(i.k==='f'||i.k==='p')s+=`<div class="p2">${nf('e-w','Width, in',i.w)}${nf('e-d','Depth, in',i.d)}</div>`;
+    if(i.k==='t'){if(i.t==='s')s+=nf('e-L','Length, in',i.L)+`<label class="chk"><input type="checkbox" id="e-b" data-f ${i.b?'checked':''}> Bumper at the end</label>`;
+      if(i.t==='c')s+=nf('e-R','Radius, in',i.R,'list="radii"')+nf('e-A','Angle, °',i.A)+`<p class="sub">${curveText(doc.map,i.R)}</p>`;
+      if(i.t==='w'){const w=SW[i.N],q=RP12[i.N];s+=opt('e-N','Frog number (RP-12.31)',i.N,Object.keys(RP12).map(n=>[n,'#'+n]))+`<p class="sub">Frog angle ${q[5]}°, lead ${q[2]} in, closure radius ${q[4]} in, overall ${f(w.len)} in</p>`}
+      if(i.t==='c'||i.t==='w')s+=opt('e-f','Direction',i.f,[[-1,'Left'],[1,'Right']]);if(i.t==='x')s+=nf('e-A','Angle, °',i.A)}
+    if(i.k==='r')s+=opt('e-w','Width',i.w,[[1.65,'One lane, 12 ft'],[3.3,'Two lanes, 24 ft'],[6.61,'Four lanes, 48 ft'],...([1.65,3.3,6.61].includes(i.w)?[]:[[i.w,f(i.w)+' in']])]);
+    if(i.k==='v')s+=nf('e-r','Canopy radius, in',i.r)+opt('e-c','Kind',i.c,[[0,'Broadleaf'],[1,'Dark broadleaf'],[2,'Light broadleaf'],[3,'Conifer']]);
+    if(i.k==='z'){const b=bbox(i.pts);s+=fld('e-name','Name',i.name,'maxlength="60"')+`<div class="p2">${nf('e-zw','Width, in',b[2]-b[0])}${nf('e-zh','Depth, in',b[3]-b[1])}${nf('e-zx','From left wall, in',b[0])}${nf('e-zy','From top wall, in',b[1])}</div><div class="p2"><button type="button" id="z-corner">Add corner</button><button type="button" id="z-less" ${i.pts.length<4?'disabled':''}>Remove corner</button></div>`}
+    if(i.x!==undefined)s+=`<div class="p2">${nf('e-x','From left, in',i.x)}${nf('e-y','From top, in',i.y)}</div>`+(i.k!=='v'?nf('e-a','Rotation, °',f(i.a)%360):'')}
+  if(l.length&&l.some(i=>i.k==='t'))s+='<button type="button" id="b-run">Select connected track</button>';
+  if(l.length)s+=`<button type="button" id="b-del">Delete</button>`;
+  const fo=document.activeElement?.id;$('props').innerHTML=s;if(fo&&/^e-/.test(fo))$(fo)?.focus();
+}
+$('props').addEventListener('change',e=>{const i=S()[0],id=e.target.id,v=e.target.value;if(!i||sel.size!==1||!id.startsWith('e-'))return;const p=id.slice(2);
+  mut(()=>{
+    if(p==='name')i.name=v.slice(0,60);
+    else if(p==='p'){const k=KIT[v];if(k)Object.assign(i,{p:k.p,name:k.n,w:k.w,d:k.d,sh:k.s,g:k.g});else Object.assign(i,{p:'',g:'own'})}
+    else if(p==='c')i.c=i.k==='v'?+v:v;else if(p==='b'){if(e.target.checked)i.b=1;else delete i.b}
+    else if(p[0]==='z'){const b=bbox(i.pts),x=num(v,p==='zw'||p==='zh'?1:-100,720,NaN);if(isNaN(x))return;const ox=b[0],oy=b[1],w=b[2]-ox,h=b[3]-oy;i.pts=i.pts.map(q=>p==='zw'?[ox+(q[0]-ox)/w*x,q[1]]:p==='zh'?[q[0],oy+(q[1]-oy)/h*x]:p==='zx'?[q[0]-ox+x,q[1]]:[q[0],q[1]-oy+x])}
+    else{const lim={w:[.3,200],d:[.3,200],L:[.1,120],R:[4,20000],A:i.t==='x'?[8,90]:[.1,180],N:[4,10],f:[-1,1],r:[.2,6],x:[-20000,20000],y:[-20000,20000],a:[-3600,3600]}[p],n=num(v,...lim,NaN);if(v===''||isNaN(n))return;i[p]=p==='a'?norm(n):n}});sideKey='';side()});
+$('props').addEventListener('click',e=>{const i=S()[0],id=e.target.id;if(id==='b-del')remove();if(id==='b-run'){const o=new Set();for(const t of S())if(t.k==='t')for(const q of run(t.id))o.add(q);sel=o;draw();side()}
+  if(id==='z-corner')mut(()=>{let b=0,m=0;i.pts.forEach((p,n)=>{const q=i.pts[(n+1)%i.pts.length],L=hyp(q[0]-p[0],q[1]-p[1]);if(L>m){m=L;b=n}});const p=i.pts[b],q=i.pts[(b+1)%i.pts.length];i.pts.splice(b+1,0,[Math.round((p[0]+q[0])/2),Math.round((p[1]+q[1])/2)])});
+  if(id==='z-less')mut(()=>i.pts.pop())});
+
+// building list
+$('kg').innerHTML='<option value="">All types</option>'+Object.entries(GROUPS).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
+function kits(){const q=$('kq').value.trim().toLowerCase(),g=$('kg').value,l=KITS.filter(k=>(!g||k.g===g)&&(!q||`${k.n} ${k.m} ${k.p} ${GROUPS[k.g]}`.toLowerCase().includes(q)));
+  $('kits').innerHTML=l.map(k=>`<button type="button" data-kit="${esc(k.p)}">${esc(k.n)}<small>${esc(k.m)} ${esc(k.p.replace(/^\D+ /,''))}, ${f(k.w)} × ${f(k.d)} in</small></button>`).join('')||'<p class="sub">No kit matches. Enter its size below.</p>';hint()}
+$('kq').addEventListener('input',kits);$('kg').addEventListener('input',kits);
+$('kits').addEventListener('click',e=>{const p=e.target.closest('[data-kit]')?.dataset.kit;if(p)arm('kit',KIT[p])});
+for(const b of document.querySelectorAll('[data-arm]'))b.onclick=()=>arm(b.dataset.arm);
+for(const i of['a-L','a-R','a-A','a-N','a-X'])$(i).addEventListener('change',()=>{if(armed?.k==='t'){const k=armed.id;armed=null;arm(k)}});
+$('radii').innerHTML=WIDE.map(r=>`<option value="${r}">`).join('');$('a-N').innerHTML=Object.keys(RP12).map(n=>`<option value="${n}" ${n==='6'?'selected':''}>#${n}</option>`).join('');
+$('cls').innerHTML=RP11.map(c=>`<option value="${c[0]}">${c[0]}: ${c[3]} (${c[1]} in, #${c[2]})</option>`).join('');$('era').innerHTML=Object.entries(ERAS).map(([k,v])=>`<option value="${k}">${v[0]} (${v[1].toFixed(2)} in)</option>`).join('');
+
+// map and table forms
+const PF=['cls','era'];
+function forms(){for(const k of PF)$(k).value=doc[k];$('wf').value=Math.floor(doc.W/12+1e-6);$('wi').value=f(doc.W-12*Math.floor(doc.W/12+1e-6));$('hf').value=Math.floor(doc.H/12+1e-6);$('hi').value=f(doc.H-12*Math.floor(doc.H/12+1e-6));$('svname').value=doc.name;
+  const m=doc.map,k=$('m-k');$('m-rot').value=f(m.rot>180?m.rot-360:m.rot);k.querySelector('[data-x]')?.remove();if(![...k.options].some(o=>+o.value===m.k)){const o=new Option(`${f(m.k*100)}%`,m.k);o.dataset.x=1;k.add(o)}for(const o of k.options)o.selected=+o.value===m.k;
+  $('m-src').value=m.src;$('m-url').value=m.url;$('m-urlbox').hidden=m.src!=='own';$('m-op').value=m.op;$('m-top').value=m.top;$('m-rail').checked=!!m.rail}
+for(const k of PF)$(k).addEventListener('change',()=>mut(()=>doc[k]=$(k).value));
+$('m-src').innerHTML=Object.entries(SRCS).map(([k,v])=>`<option value="${k}">${v[0]}</option>`).join('');
+const setMap=o=>{mut(()=>Object.assign(doc.map,o));forms();setView()};
+$('m-src').onchange=()=>setMap({src:$('m-src').value});
+$('m-url').onchange=()=>{const u=$('m-url').value.trim();if(!/^https?:\/\//i.test(u)||!['{z}','{x}','{y}'].every(t=>u.includes(t))){say('The address needs {z}, {x} and {y} in it.',5000);return}setMap({url:u.slice(0,400)})};
+for(const[i,k]of[['m-op','op'],['m-top','top']]){$(i).oninput=()=>{doc.map[k]=+$(i).value;tiles();draw()};$(i).onchange=store}
+$('m-rail').onchange=()=>{doc.map.rail=$('m-rail').checked?1:0;store();draw()};
+$('m-rot').onchange=()=>{const v=$('m-rot').value;if(v===''||!Number.isFinite(+v))return forms();mut(()=>turnMap(adiff(+v,doc.map.rot)));forms();setView()};
+$('m-k').onchange=()=>{const k=+$('m-k').value,m=doc.map,q=k/m.k,c=[doc.W/2,doc.H/2],had=doc.items.some(i=>i.k==='t');setMap({k,x:c[0]+(m.x-c[0])*q,y:c[1]+(m.y-c[1])*q});if(had)say('The map changed size. Track keeps its real HO size, so anything you traced no longer lines up.',7000)};
+$('here').onclick=()=>{const w=svg.clientWidth/view.s/2,h=svg.clientHeight/view.s/2,dx=doc.W/2-view.x-w,dy=doc.H/2-view.y-h;mut(()=>{moveMap(dx,dy);anchor()});view.x+=dx;view.y+=dy;setView();draw();if(view.s*doc.W<svg.clientWidth*.25)say('The table is the white rectangle in the middle. Press Fit to zoom to it.',5000)};
+$('rails').onclick=loadRails;
+$('find').onsubmit=async e=>{e.preventDefault();const q=$('q').value.trim();$('found').replaceChildren();if(!q)return;
+  const c=q.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/)||q.match(/@(-?\d+\.?\d*),(-?\d+\.?\d*)/)||q.match(/^\s*\(?(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\)?\s*$/);if(c&&Math.abs(c[1])<=84&&Math.abs(c[2])<=180)return goTo(+c[1],+c[2]);
+  if(/^https?:/i.test(q)){say('No coordinates in that link. Use the full address from the browser bar, not a short share link.',7000);return}
+  try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&q='+encodeURIComponent(q));if(!r.ok)throw 0;const l=await r.json();if(!l.length){say('Nothing found. Try a town name, or paste coordinates.',5000);return}
+    if(l.length===1)return goTo(+l[0].lat,+l[0].lon);$('found').replaceChildren(...l.map(p=>{const b=document.createElement('button');b.type='button';b.textContent=p.display_name;b.onclick=()=>{$('found').replaceChildren();goTo(+p.lat,+p.lon)};return b}))}
+  catch{say('The place search did not answer. Paste coordinates instead, such as 40.4977, -78.4842.',7000)}};
+$('fittab').onclick=()=>{const T=doc.items.filter(i=>i.k==='t');if(!T.length){say('Lay some track first.');return}const b=bbox(T.flatMap(t=>geo(t).routes.flat())),g=3,W=Math.ceil(b[2]-b[0]+2*g),H=Math.ceil(b[3]-b[1]+2*g);if(W>720||H>720){say(`That track needs ${ftin(W)} × ${ftin(H)}. Tables stop at 60 ft.`,6000);return}
+  mut(()=>{const dx=g-b[0],dy=g-b[1];doc.W=Math.max(12,W);doc.H=Math.max(12,H);doc.map.x+=dx;doc.map.y+=dy;shift(doc.items,dx,dy)});forms();fit();draw();say(`Table is now ${ftin(doc.W)} × ${ftin(doc.H)}.`)};
+$('clear').onclick=()=>{mut(()=>{doc.items=[];sel.clear()});say('Cleared. Undo brings it back.')};
+function room(W,H,zones){W=num(W,12,720,96);H=num(H,12,720,48);mut(()=>{const dx=(W-doc.W)/2,dy=(H-doc.H)/2;doc.W=W;doc.H=H;doc.map.x+=dx;doc.map.y+=dy;shift(riders(),dx,dy);if(zones){doc.items=doc.items.filter(i=>i.k!=='z');zones.forEach(z=>add({k:'z',...z}))}});forms();fit();draw()}
+for(const i of['wf','wi','hf','hi'])$(i).addEventListener('change',()=>room(num($('wf').value,0,60,8)*12+num($('wi').value,0,11.99,0),num($('hf').value,0,60,4)*12+num($('hi').value,0,11.99,0)));
+$('shape').addEventListener('change',()=>{const v=$('shape').value;$('shape').value='';if(!v)return;const m=v.match(/^(\d)x(\d)$/);if(m)return room(m[2]*12,m[1]*12,[]);
+  let W=doc.W,H=doc.H;if(v!=='full'&&(W<108||H<96)){W=Math.max(W,144);H=Math.max(H,120)}const z=(n,a,b,c,d)=>({name:n,pts:[[a,b],[c,b],[c,d],[a,d]]}),k=Math.round(Math.min(30,W/4,H/4)),t=Math.round(Math.min(54,W*.42,H*.45));
+  room(W,H,{full:[],L:[z('Aisle',t,t,W,H)],U:[z('Aisle',k,k,W-k,H)],O:[z('Aisle',k,k,W-k,H-k)],G:[z('Aisle',k,k,W-k,H-k),z('Doorway',Math.round(W/2-18),H-k,Math.round(W/2+18),H)],E:[z('Aisle',k,k,Math.round(W/2-k/2),H),z('Aisle',Math.round(W/2+k/2),k,W-k,H)]}[v])});
+$('z-add').onclick=()=>{mut(()=>{const c=[Math.round(doc.W/2),Math.round(doc.H/2)],n=add(rectItem('zone',[c[0]-18,c[1]-12],[c[0]+18,c[1]+12]));sel=new Set([n.id])});setTab('sel')};
+$('undo').onclick=()=>step(undoS,redoS);$('redo').onclick=()=>step(redoS,undoS);$('rotl').onclick=()=>rotate(-15);$('rotr').onclick=()=>rotate(15);$('dup').onclick=dupe;$('del').onclick=remove;$('zin').onclick=()=>zoom(1.3);$('zout').onclick=()=>zoom(1/1.3);$('fit').onclick=()=>{fit();draw()};
+$('grid').onchange=$('labels').onchange=draw;
+
+// copy, paste
+const copy=async(t,m)=>{try{await navigator.clipboard.writeText(t);say(m)}catch{say('Copying was blocked by the browser.')}};
+function parts(){const n={},T=doc.items.filter(i=>i.k==='t'),c=k=>n[k]=(n[k]||0)+1;let st=0,fx=0,fr=1/0;for(const t of T){if(t.t==='s')st+=t.L;else if(t.t==='c'&&!RADII.includes(t.R)){fx+=geo(t).len;fr=Math.min(fr,t.R)}else c(t.t==='c'?`${t.R} in radius curve, ${f(t.A)}°`:t.t==='w'?`#${t.N} ${t.f<0?'left':'right'}-hand turnout`:`${f(t.A)}° crossing`)}const b={};for(const i of doc.items)if(i.k==='b'){const k=i.p?`${KIT[i.p]?.m||''} ${i.p.replace(/^\D+ /,'')} ${KIT[i.p]?.n||i.name}`:`${i.name} (${f(i.w)} × ${f(i.d)} in)`;b[k]=(b[k]||0)+1}
+  return[`${doc.name}: ${ftin(doc.W)} × ${ftin(doc.H)} table, HO scale`,`Map centre ${xy2ll(doc.map,doc.W/2,doc.H/2).map(v=>v.toFixed(5)).join(', ')}, map at ${f(doc.map.k*100)}% of HO scale`,`Class ${doc.cls} minimums: ${RP11.find(q=>q[0]===doc.cls)[1]} in radius`,'','Track',`${f(st/12)} ft of straight track`,...(fx?[`${f(fx/12)} ft of curved flex track, tightest ${f(fr)} in radius`]:[]),...Object.entries(n).map(([k,v])=>`${v} × ${k}`),'','Buildings',...Object.entries(b).map(([k,v])=>`${v} × ${k}`),'',issues.length?`${issues.length} to fix: `+issues.map(i=>i.m).join('; '):'No conflicts found'].join('\n')}
+$('copyplan').onclick=()=>{runChecks();copy(parts(),'Parts list copied.')};
+$('copysvg').onclick=()=>{const L=layers(doc,{grid:$('grid').checked,labels:$('labels').checked,ppi:10});copy(`<svg xmlns="http://www.w3.org/2000/svg" width="${doc.W+2*P}in" height="${doc.H+2*P}in" viewBox="${-P} ${-P} ${doc.W+2*P} ${doc.H+2*P}">${LAY.slice(0,-1).map(l=>L[l]).join('')}</svg>`,'SVG copied at full size, without the map. Paste it into a .svg file to print.')};
+$('copyjson').onclick=()=>copy(snap(),'Layout file copied. Paste it back here to load it.');
+$('loadjson').onclick=()=>{$('imp').hidden=!$('imp').hidden;$('impt-o').focus()};
+function load(d,m){const c=clean(d);mut(()=>{doc=c;sel.clear()},false);cache.clear();doc.ed=1;forms();fit();after();say(m)}
+$('impgo').onclick=()=>{try{load(JSON.parse($('impt-o').value),'Layout loaded.');$('imp').hidden=true;$('impt-o').value=''}catch{say('That is not a layout file from this page.')}};
+
+// named saves, in this browser
+let saves={};
+const lsSaves=()=>{try{return JSON.parse(localStorage.getItem('ho-map-saves')||'{}')||{}}catch{return{}}};
+function listSaves(){$('saved').replaceChildren(...Object.entries(saves).sort((a,b)=>a[1].name.localeCompare(b[1].name)).map(([id,s])=>{const r=document.createElement('div'),o=document.createElement('button'),x=document.createElement('button');r.className='sv';o.type=x.type='button';o.textContent=s.name;o.onclick=()=>{try{load(JSON.parse(s.json),`Opened ${s.name}. Undo goes back.`)}catch{say('That save could not be read.')}};x.textContent='Delete';x.setAttribute('aria-label','Delete saved layout '+s.name);
+  x.onclick=async()=>{if(x.dataset.sure){try{delete saves[id];localStorage.setItem('ho-map-saves',JSON.stringify(saves));listSaves()}catch{say('Could not delete it.')}}else{x.dataset.sure=1;x.textContent='Really?';setTimeout(()=>{delete x.dataset.sure;x.textContent='Delete'},3000)}};r.append(o,x);return r}))}
+$('save').onclick=async()=>{const name=$('svname').value.trim().slice(0,60)||doc.name;doc.name=name;const old=Object.entries(saves).find(([,s])=>s.name===name),id=old?old[0]:'l'+Date.now().toString(36),v={name,json:snap()};$('save').disabled=true;
+  try{saves[id]=v;localStorage.setItem('ho-map-saves',JSON.stringify(saves));listSaves();say(`Saved “${name}” in this browser.`)}catch{say('Saving failed. Use “Copy layout file” to keep a copy.',6000)}$('save').disabled=false;runChecks()};
+saves=lsSaves();listSaves();
+function start(){
+  let d=null;try{d=clean(JSON.parse(localStorage.getItem('ho-map-layout')))}catch{}
+  if(!d)d=clean({W:192,H:168,items:[],map:MAP0});
+  try{const w=JSON.parse(localStorage.getItem('ho-map-rails'));if(Array.isArray(w))railWays=w.filter(e=>Array.isArray(e?.g)&&e.g.every(p=>Number.isFinite(p?.[0])&&Number.isFinite(p?.[1])))}catch{}
+  doc=d;forms();kits();setTab('map');fit();after();
+  const ro=new ResizeObserver(()=>{const w=svg.clientWidth;if(w&&w!==ro.w){const small=Math.abs(w-(ro.w||0))<30;ro.w=w;if(drag||small)setView();else fit();draw()}});ro.observe(svg);
+}
+start();
+}
+</script>
+</body>
+</html>
