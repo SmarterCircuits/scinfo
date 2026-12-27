@@ -61,7 +61,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2px 0;width:100%}
 <div class="bar" role="toolbar" aria-label="Edit">
 <button id="undo" type="button">Undo</button><button id="redo" type="button">Redo</button>
 <button id="rotl" type="button" aria-label="Rotate left 15 degrees">Rotate −15°</button><button id="rotr" type="button" aria-label="Rotate right 15 degrees">Rotate +15°</button>
-<button id="dup" type="button">Duplicate</button><button id="del" type="button">Delete</button>
+<button id="dup" type="button">Duplicate</button><button id="del" type="button">Delete</button><button id="clear" type="button">Clear layout</button>
 <button id="zout" type="button" aria-label="Zoom out">−</button><button id="zin" type="button" aria-label="Zoom in">+</button><button id="fit" type="button">Fit</button>
 </div>
 <div class="wrap" id="wrap"><svg id="plan" xmlns="http://www.w3.org/2000/svg" tabindex="0" role="application" aria-label="Layout plan editor"></svg><div id="hint" aria-live="polite"></div></div>
@@ -641,7 +641,7 @@ const KN={t:'Track',b:'Building',r:'Road',v:'Tree',f:'Lot or field',p:'Pond',c:'
 const fld=(id,l,v,a='')=>`<div><label for="${id}">${l}</label><input id="${id}" data-f value="${esc(v)}" ${a}></div>`,nf=(id,l,v,a='')=>fld(id,l,f(v),'type="number" step="any" '+a),opt=(id,l,v,o)=>`<div><label for="${id}">${l}</label><select id="${id}" data-f>${o.map(q=>`<option value="${esc(q[0])}" ${String(q[0])===String(v)?'selected':''}>${esc(q[1])}</option>`).join('')}</select></div>`;
 let sideKey='';
 function side(){
-  if(!doc)return;$('undo').disabled=!undoS.length;$('redo').disabled=!redoS.length;for(const b of['rotl','rotr'])$(b).disabled=!sel.size&&!armed?.o;for(const b of['dup','del'])$(b).disabled=!sel.size;
+  if(!doc)return;$('undo').disabled=!undoS.length;$('redo').disabled=!redoS.length;for(const b of['rotl','rotr'])$(b).disabled=!sel.size&&!armed?.o;for(const b of['dup','del'])$(b).disabled=!sel.size;$('clear').disabled=!doc.items.some(i=>i.k!=='z');
   if(tab==='room'){$('zlist').replaceChildren(...doc.items.filter(i=>i.k==='z').map(z=>{const b=document.createElement('button'),q=bbox(z.pts);b.type='button';b.style.cssText='width:100%;text-align:left;margin-top:6px';b.textContent=`${z.name}: ${ftin(q[2]-q[0])} × ${ftin(q[3]-q[1])}`;b.onclick=()=>{sel=new Set([z.id]);setTab('sel');draw()};return b}))}
   if(tab!=='sel'){sideKey='';return}
   const l=S(),key=JSON.stringify(l);if(key===sideKey)return;sideKey=key;let s='';
@@ -700,7 +700,7 @@ $('shape').addEventListener('change',()=>{const v=$('shape').value;$('shape').va
   let W=doc.W,H=doc.H;if(v!=='full'&&(W<108||H<96)){W=Math.max(W,144);H=Math.max(H,120)}const z=(n,a,b,c,d)=>({name:n,pts:[[a,b],[c,b],[c,d],[a,d]]}),k=Math.round(Math.min(30,W/4,H/4)),t=Math.round(Math.min(54,W*.42,H*.45));
   room(W,H,{full:[],L:[z('Aisle',t,t,W,H)],U:[z('Aisle',k,k,W-k,H)],O:[z('Aisle',k,k,W-k,H-k)],G:[z('Aisle',k,k,W-k,H-k),z('Doorway',Math.round(W/2-18),H-k,Math.round(W/2+18),H)],E:[z('Aisle',k,k,Math.round(W/2-k/2),H),z('Aisle',Math.round(W/2+k/2),k,W-k,H)]}[v])});
 $('z-add').onclick=()=>{mut(()=>{const c=[Math.round(doc.W/2),Math.round(doc.H/2)],n=add(rectItem('zone',[c[0]-18,c[1]-12],[c[0]+18,c[1]+12]));sel=new Set([n.id])});setTab('sel')};
-$('undo').onclick=()=>step(undoS,redoS);$('redo').onclick=()=>step(redoS,undoS);$('rotl').onclick=()=>rotate(-15);$('rotr').onclick=()=>rotate(15);$('dup').onclick=dupe;$('del').onclick=remove;$('zin').onclick=()=>zoom(1.3);$('zout').onclick=()=>zoom(1/1.3);$('fit').onclick=()=>{fit();draw()};
+$('undo').onclick=()=>step(undoS,redoS);$('redo').onclick=()=>step(redoS,undoS);$('rotl').onclick=()=>rotate(-15);$('rotr').onclick=()=>rotate(15);$('dup').onclick=dupe;$('del').onclick=remove;$('clear').onclick=()=>{armed=null;ghost=null;joinA=null;hint();mut(()=>{doc.items=doc.items.filter(i=>i.k==='z');sel.clear()});say('Layout cleared. The room and its cutouts are kept. Undo brings everything back.',6000)};$('zin').onclick=()=>zoom(1.3);$('zout').onclick=()=>zoom(1/1.3);$('fit').onclick=()=>{fit();draw()};
 $('grid').onchange=$('labels').onchange=draw;
 
 // copy, paste
