@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Minecraft Command Builder</title>
+<style>
+:root{--bg:#eceee6;--panel:#fbfcf7;--ink:#20261c;--mute:#5d6655;--line:#cbd1c0;--acc:#3d7526;--accink:#fff;--soft:#e0ead6;--code:#1c211a;--codeink:#d9f0c6;--warn:#8a4b00;--warnbg:#fdeccd;--err:#a32316;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#161914;--panel:#1f241c;--ink:#e6eadf;--mute:#a0aa95;--line:#3a4234;--acc:#7dbb59;--accink:#10200a;--soft:#2b3823;--code:#0d100b;--codeink:#c9e8b3;--warn:#ffcb7d;--warnbg:#3b2c12;--err:#ff9a8c;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+[hidden]{display:none!important}
+header{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;padding:14px 20px;border-bottom:4px solid var(--acc);background:var(--panel)}
+h1{font-size:20px;margin:0;margin-right:auto}
+h2{font-size:16px;margin:0 0 12px}
+main{display:grid;grid-template-columns:170px minmax(0,1fr) minmax(0,1fr);gap:18px;padding:18px 20px;max-width:1500px;margin:auto;align-items:start}
+nav{display:flex;flex-direction:column;gap:4px}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--panel);border-radius:5px;padding:6px 12px}
+button:hover{border-color:var(--acc)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+nav button{text-align:left;padding:9px 12px;border-color:transparent;background:none}
+nav button[aria-current=true],.primary{background:var(--acc);color:var(--accink);font-weight:600}
+section{background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:16px;margin-bottom:16px}
+label{display:block}
+.f{margin-bottom:12px}
+.f>span,.lab{display:block;font-size:13px;color:var(--mute);margin-bottom:3px}
+input:not([type=checkbox]):not([type=radio]),select{width:100%;min-width:0;padding:7px 9px;border:1px solid var(--line);border-radius:5px;background:var(--bg)}
+.row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.ck{display:flex;gap:7px;align-items:flex-start;margin:4px 0}
+.ck input{margin-top:4px;accent-color:var(--acc)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:0 10px}
+.seg{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.seg label{border:1px solid var(--line);border-radius:5px;padding:5px 11px;cursor:pointer}
+.seg label:has(:checked){background:var(--soft);border-color:var(--acc);font-weight:600}
+.seg label:has(:focus-visible){outline:2px solid var(--acc)}
+.seg input{position:absolute;opacity:0;width:0}
+.btns{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.hint{font-size:13px;color:var(--mute);margin:4px 0 10px}
+.out{position:sticky;top:14px}
+.cmd{display:flex;gap:8px;align-items:flex-start;margin-bottom:8px}
+.cmd code{flex:1;min-width:0;background:var(--code);color:var(--codeink);padding:9px 11px;border-radius:5px;font:13.5px/1.5 ui-monospace,Consolas,monospace;overflow-wrap:anywhere;user-select:all}
+#cmds{max-height:55vh;overflow:auto}
+.note{background:var(--warnbg);color:var(--warn);border-radius:5px;padding:8px 11px;margin:8px 0;font-size:14px}
+.err{color:var(--err);font-weight:600}
+.saved{display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}
+.saved span{flex:1;min-width:0;overflow-wrap:anywhere}
+@media(max-width:1000px){main{grid-template-columns:1fr}nav{flex-direction:row;flex-wrap:wrap}.out{position:static}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Minecraft Command Builder</h1>
+  <div class="seg" style="margin:0" role="radiogroup" aria-label="Edition">
+    <label><input type="radio" name="ed" value="b" data-k="ed">Bedrock</label>
+    <label><input type="radio" name="ed" value="j" data-k="ed">Java</label>
+  </div>
+  <label class="ck" data-show="ed=j"><input type="checkbox" data-k="oldJava">Older than 1.21.11</label>
+  <label class="ck"><input type="checkbox" data-k="slash">Start with /</label>
+</header>
+<main>
+<nav id="nav" aria-label="Tools"></nav>
+<div id="form">
+
+<section data-show="tool=kill">
+  <h2>What to remove</h2>
+  <div class="f"><select data-k="kWhat" aria-label="What to remove">
+    <option value="all">Everything except players</option>
+    <option value="hostile">Hostile mobs only</option>
+    <option value="items">Dropped items and XP only</option>
+    <option value="type">Specific types</option>
+  </select></div>
+  <p class="hint" data-show="kWhat=hostile&ed=b">Uses Bedrock's "monster" family, which can include neutral mobs such as endermen.</p>
+  <p class="hint" data-show="kWhat=hostile&ed=j">Java has no "all hostile mobs" selector, so this makes one command per mob.</p>
+  <label class="f" data-show="kWhat=type"><span>Types, separated by commas</span><input data-k="kTypes" list="dl-ent" placeholder="zombie, creeper"></label>
+  <div data-show="kWhat=all">
+    <p class="hint">This includes villagers, pets, minecarts, armor stands and dropped items. Tick anything you want to keep.</p>
+    <div class="grid" id="keep"></div>
+    <div class="btns"><button id="keepAll">Keep all of these</button><button id="keepNone">Keep none</button></div>
+  </div>
+  <div class="two" data-show="kWhat=all|hostile|type">
+    <label class="f"><span>Keep mobs named (commas)</span><input data-k="kNames" placeholder="Rex, Old Bessie"></label>
+    <label class="f"><span>Keep mobs tagged</span><input data-k="kTag" placeholder="keep"></label>
+  </div>
+  <label class="ck" data-show="kWhat=all|hostile|type"><input type="checkbox" data-k="kDrops">Also clean up the loot and XP they drop</label>
+</section>
+
+<section data-show="tool=kill|fill|clone|load">
+  <h2 id="areaTitle">Area</h2>
+  <div class="seg" data-show="tool=kill" role="radiogroup" aria-label="Area type">
+    <label><input type="radio" name="kMode" value="sphere" data-k="kMode">Radius</label>
+    <label><input type="radio" name="kMode" value="corners" data-k="kMode">Two corners</label>
+    <label><input type="radio" name="kMode" value="around" data-k="kMode">Box around me</label>
+    <label><input type="radio" name="kMode" value="world" data-k="kMode">Everywhere loaded</label>
+  </div>
+  <div class="seg" data-show="tool=fill|clone|load" role="radiogroup" aria-label="Area type">
+    <label><input type="radio" name="mode" value="corners" data-k="mode">Two corners</label>
+    <label><input type="radio" name="mode" value="around" data-k="mode">Box around me</label>
+  </div>
+  <div data-area="corners">
+    <span class="lab">Corner 1 (X, Y, Z)</span>
+    <div class="row f"><input data-k="x1" aria-label="Corner 1 X" placeholder="X"><input data-k="y1" aria-label="Corner 1 Y" placeholder="Y"><input data-k="z1" aria-label="Corner 1 Z" placeholder="Z"></div>
+    <span class="lab">Corner 2 (X, Y, Z)</span>
+    <div class="row f"><input data-k="x2" aria-label="Corner 2 X" placeholder="X"><input data-k="y2" aria-label="Corner 2 Y" placeholder="Y"><input data-k="z2" aria-label="Corner 2 Z" placeholder="Z"></div>
+    <p class="hint">Paste "10 64 -20" into any X box to fill all three. ~ works too: ~5 means 5 blocks from you.</p>
+    <div class="btns"><button id="fullH">Full height</button><button id="saveArea">Save this area…</button></div>
+    <div id="areas"></div>
+  </div>
+  <div data-area="around" class="row">
+    <label class="f"><span>Blocks each side</span><input type="number" min="0" data-k="aR"></label>
+    <label class="f"><span>Blocks up</span><input type="number" min="0" data-k="aUp"></label>
+    <label class="f"><span>Blocks down</span><input type="number" min="0" data-k="aDn"></label>
+  </div>
+  <div data-area="sphere">
+    <label class="f"><span>Radius in blocks</span><input type="number" min="1" data-k="sR"></label>
+    <span class="lab">Center (leave blank for your position)</span>
+    <div class="row f"><input data-k="cx" aria-label="Center X" placeholder="X"><input data-k="cy" aria-label="Center Y" placeholder="Y"><input data-k="cz" aria-label="Center Z" placeholder="Z"></div>
+  </div>
+  <p class="hint" id="size"></p>
+</section>
+
+<section data-show="tool=fill">
+  <h2>Fill with</h2>
+  <div class="btns" id="fillPre"></div>
+  <label class="f"><span>Block</span><input data-k="fBlock" list="dl-block"></label>
+  <label class="f"><span>How</span><select data-k="fHow">
+    <option value="replace">Replace everything</option>
+    <option value="only">Replace only one kind of block</option>
+    <option value="keep">Fill only the empty air</option>
+    <option value="hollow">Hollow box (clears the inside)</option>
+    <option value="outline">Shell (leaves the inside alone)</option>
+    <option value="walls">Four walls, no floor or roof</option>
+    <option value="destroy">Break the old blocks so they drop items</option>
+  </select></label>
+  <label class="f" data-show="fHow=only"><span>Block to replace</span><input data-k="fFrom" list="dl-block"></label>
+</section>
+
+<section data-show="tool=clone">
+  <h2>Copy to</h2>
+  <span class="lab">Destination: the lowest X, Y, Z corner of the copy</span>
+  <div class="row f"><input data-k="dx" aria-label="Destination X" placeholder="X"><input data-k="dy" aria-label="Destination Y" placeholder="Y"><input data-k="dz" aria-label="Destination Z" placeholder="Z"></div>
+  <label class="ck"><input type="checkbox" data-k="cMask">Skip air blocks</label>
+  <label class="ck"><input type="checkbox" data-k="cMove">Move instead of copy (removes the original)</label>
+  <label class="ck"><input type="checkbox" data-k="cForce">Allow the copy to overlap the original</label>
+</section>
+
+<section data-show="tool=load">
+  <h2>Keep area loaded</h2>
+  <p class="hint">/fill and /clone fail in areas that aren't loaded. Load the area first, then remove it when you're done.</p>
+  <label class="f"><span>Action</span><select data-k="lAct"><option value="add">Load it</option><option value="remove">Stop loading it</option></select></label>
+  <label class="f" data-show="ed=b"><span>Name</span><input data-k="lName"></label>
+</section>
+
+<section data-show="tool=tp">
+  <h2>Teleport</h2>
+  <label class="f"><span>Who</span><input data-k="who" list="dl-who"></label>
+  <label class="f"><span>Where</span><select data-k="tMode"><option value="pos">Coordinates</option><option value="ent">To a player</option></select></label>
+  <div class="row f" data-show="tMode=pos"><input data-k="tx" aria-label="X" placeholder="X"><input data-k="ty" aria-label="Y" placeholder="Y"><input data-k="tz" aria-label="Z" placeholder="Z"></div>
+  <label class="f" data-show="tMode=ent"><span>Player</span><input data-k="tEnt" list="dl-who"></label>
+</section>
+
+<section data-show="tool=summon">
+  <h2>Summon</h2>
+  <label class="f"><span>What</span><input data-k="sType" list="dl-ent"></label>
+  <div class="two">
+    <label class="f"><span>Name (optional)</span><input data-k="sName"></label>
+    <label class="f"><span>How many (up to 50)</span><input type="number" min="1" max="50" data-k="sN"></label>
+  </div>
+  <span class="lab">Where</span>
+  <div class="row f"><input data-k="sx" aria-label="X"><input data-k="sy" aria-label="Y"><input data-k="sz" aria-label="Z"></div>
+</section>
+
+<section data-show="tool=give">
+  <h2>Give items</h2>
+  <label class="f"><span>Who</span><input data-k="who" list="dl-who"></label>
+  <div class="two"><label class="f"><span>Item</span><input data-k="gItem" list="dl-item"></label>
+  <label class="f"><span>Amount</span><input type="number" min="1" data-k="gN"></label></div>
+</section>
+
+<section data-show="tool=enchant">
+  <h2>Enchant held item</h2>
+  <label class="f"><span>Who</span><input data-k="who" list="dl-who"></label>
+  <div class="two"><label class="f"><span>Enchantment</span><select data-k="eId" id="ench"></select></label>
+  <label class="f"><span>Level</span><input type="number" min="1" data-k="eLv"></label></div>
+  <p class="hint">Works only for enchantments the held item can have, up to their normal maximum level.</p>
+</section>
+
+<section data-show="tool=effect">
+  <h2>Effects</h2>
+  <label class="f"><span>Who</span><input data-k="who" list="dl-who"></label>
+  <label class="f"><span>Action</span><select data-k="pAct"><option value="give">Give an effect</option><option value="clear">Clear all effects</option></select></label>
+  <div data-show="pAct=give">
+    <label class="f"><span>Effect</span><select data-k="pId" id="eff"></select></label>
+    <div class="two"><label class="f"><span>Seconds</span><input type="number" min="1" data-k="pSec"></label>
+    <label class="f"><span>Level</span><input type="number" min="1" max="256" data-k="pLv"></label></div>
+    <label class="ck"><input type="checkbox" data-k="pInf">Never runs out</label>
+    <label class="ck"><input type="checkbox" data-k="pHide">Hide particles</label>
+  </div>
+</section>
+
+<section data-show="tool=world">
+  <h2>World settings</h2>
+  <label class="f"><span>Setting</span><select data-k="wWhat">
+    <option value="time">Time</option><option value="weather">Weather</option><option value="mode">Game mode</option><option value="diff">Difficulty</option><option value="rule">Game rule</option>
+  </select></label>
+  <label class="f" data-show="wWhat=time"><span>Time</span><select data-k="wTime"><option>day</option><option>noon</option><option>night</option><option>midnight</option></select></label>
+  <label class="f" data-show="wWhat=weather"><span>Weather</span><select data-k="wWea"><option>clear</option><option>rain</option><option>thunder</option></select></label>
+  <div class="two" data-show="wWhat=mode"><label class="f"><span>Mode</span><select data-k="wMode"><option>survival</option><option>creative</option><option>adventure</option><option>spectator</option></select></label>
+  <label class="f"><span>Who</span><input data-k="who" list="dl-who"></label></div>
+  <label class="f" data-show="wWhat=diff"><span>Difficulty</span><select data-k="wDiff"><option>peaceful</option><option>easy</option><option>normal</option><option>hard</option></select></label>
+  <div class="two" data-show="wWhat=rule"><label class="f"><span>Rule</span><select data-k="wRule" id="rules"></select></label>
+  <label class="f"><span>Set to</span><select data-k="wVal"><option value="true">On</option><option value="false">Off</option></select></label></div>
+</section>
+</div>
+
+<div class="out">
+  <section>
+    <h2 id="outTitle">Command</h2>
+    <div id="check"></div>
+    <div id="cmds"></div>
+    <div id="notes" aria-live="polite"></div>
+    <div class="btns"><button class="primary" id="copyAll">Copy all</button><button id="dl">Download .mcfunction</button><button id="save">Save…</button></div>
+  </section>
+  <section><h2>Saved commands</h2><div id="saved"></div></section>
+  <p class="hint">Cheats must be on to run commands. In Bedrock, turning cheats on permanently disables achievements for that world. There is no undo, so back up a world you care about first.</p>
+</div>
+</main>
+<datalist id="dl-ent"></datalist><datalist id="dl-block"></datalist><datalist id="dl-item"></datalist>
+<datalist id="dl-who"><option value="@s">Me</option><option value="@a">All players</option><option value="@p">Nearest player</option></datalist>
+
+<script>
+"use strict";
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const LIMIT=32768, MAXCMDS=500;
+const TOOLS={kill:"Remove mobs",fill:"Fill area",clone:"Copy area",load:"Keep loaded",tp:"Teleport",summon:"Summon",give:"Give items",enchant:"Enchant",effect:"Effects",world:"World"};
+// Keep groups: label, Bedrock ids, Java ids
+const KEEP={villagers:["Villagers",["villager_v2","villager","wandering_trader"],["villager","wandering_trader"]],
+golems:["Golems",["iron_golem","snow_golem","copper_golem"],["iron_golem","snow_golem"]],
+pets:["Wolves, cats, parrots",["wolf","cat","parrot"]],
+allay:["Allays",["allay"]],
+mounts:["Horses, camels, llamas",["horse","donkey","mule","camel","llama"]],
+farm:["Farm animals",["cow","sheep","pig","chicken","rabbit","goat","mooshroom"]],
+stands:["Armor stands",["armor_stand"]],
+art:["Paintings, item frames",["painting"],["painting","item_frame","glow_item_frame"]],
+carts:["Minecarts",["minecart","chest_minecart","hopper_minecart","tnt_minecart"],["minecart","chest_minecart","hopper_minecart","tnt_minecart","furnace_minecart"]],
+boats:["Boats",["boat","chest_boat"],["#minecraft:boat"]],
+items:["Dropped items",["item"]]};
+const HOSTILE="blaze bogged breeze cave_spider creeper drowned elder_guardian endermite evoker ghast guardian hoglin husk magma_cube phantom piglin_brute pillager ravager shulker silverfish skeleton slime spider stray vex vindicator warden witch wither_skeleton zoglin zombie zombie_villager".split(" ");
+const MOBS=[...new Set([...HOSTILE,..."allay armadillo axolotl bat bee camel cat chicken cod cow dolphin donkey enderman fox frog glow_squid goat horse iron_golem llama mooshroom mule ocelot panda parrot pig piglin polar_bear pufferfish rabbit salmon sheep sniffer snow_golem squid strider tropical_fish turtle villager wandering_trader wolf zombified_piglin armor_stand tnt lightning_bolt item minecart ender_dragon wither".split(" ")])].sort();
+const ENT_B={villager:"villager_v2",zombie_villager:"zombie_villager_v2",evoker:"evocation_illager",zombified_piglin:"zombie_pigman",tropical_fish:"tropicalfish",experience_orb:"xp_orb"};
+const BLOCK_B={bricks:"brick_block",snow_block:"snow",terracotta:"hardened_clay",melon:"melon_block",nether_bricks:"nether_brick",cobweb:"web",jack_o_lantern:"lit_pumpkin",end_stone_bricks:"end_bricks",dirt_path:"grass_path"};
+const flip=o=>Object.fromEntries(Object.entries(o).map(([a,b])=>[b,a]));
+const ENT_J=flip(ENT_B), BLOCK_J=flip(BLOCK_B); delete BLOCK_J.snow;
+const BLOCKS="air stone granite diorite andesite deepslate cobblestone mossy_cobblestone stone_bricks bricks smooth_stone sandstone grass_block dirt sand gravel clay oak_planks spruce_planks birch_planks dark_oak_planks cherry_planks oak_log spruce_log glass tinted_glass white_wool black_wool red_wool blue_wool white_concrete gray_concrete black_concrete red_concrete blue_concrete green_concrete terracotta quartz_block obsidian crying_obsidian glowstone sea_lantern shroomlight water lava ice packed_ice blue_ice snow_block netherrack nether_bricks blackstone end_stone prismarine iron_block gold_block diamond_block emerald_block netherite_block redstone_block tnt bedrock barrier cobweb hay_block bookshelf".split(" ");
+const ITEMS="diamond emerald netherite_ingot iron_ingot gold_ingot diamond_sword diamond_pickaxe diamond_axe diamond_shovel netherite_sword netherite_pickaxe netherite_axe netherite_helmet netherite_chestplate netherite_leggings netherite_boots bow crossbow arrow trident mace shield elytra firework_rocket totem_of_undying golden_apple enchanted_golden_apple cooked_beef bread ender_pearl saddle name_tag lead torch command_block".split(" ");
+const ENCH="aqua_affinity bane_of_arthropods binding blast_protection breach channeling density depth_strider efficiency feather_falling fire_aspect fire_protection flame fortune frost_walker impaling infinity knockback looting loyalty luck_of_the_sea lure mending multishot piercing power projectile_protection protection punch quick_charge respiration riptide sharpness silk_touch smite soul_speed swift_sneak thorns unbreaking vanishing wind_burst".split(" ");
+const EFF="night_vision absorption blindness conduit_power darkness fire_resistance haste health_boost hunger instant_damage instant_health invisibility jump_boost levitation mining_fatigue nausea poison regeneration resistance saturation slow_falling slowness speed strength water_breathing weakness wither".split(" ");
+// label, Bedrock/old Java name, new Java name (null = not available)
+const RULES={keep:["Keep items when you die","keepInventory","keep_inventory"],grief:["Mobs can change blocks (creeper damage)","mobGriefing","mob_griefing"],day:["Time passes","doDaylightCycle","advance_time"],wea:["Weather changes","doWeatherCycle","advance_weather"],spawn:["Mobs spawn naturally","doMobSpawning","spawn_mobs"],fire:["Fire spreads","doFireTick",null],resp:["Respawn instantly","doImmediateRespawn","immediate_respawn"],fall:["Fall damage","fallDamage","fall_damage"],regen:["Health regenerates","naturalRegeneration","natural_health_regeneration"],phantom:["Phantoms spawn","doInsomnia","spawn_phantoms"],pvp:["Players can hurt each other","pvp","pvp"],tnt:["TNT explodes","tntExplodes","tnt_explodes"],coords:["Show coordinates","showCoordinates",null]};
+const PRE={"Clear to air":{fBlock:"air",fHow:"replace"},"Drain water":{fBlock:"air",fHow:"only",fFrom:"water"},"Drain lava":{fBlock:"air",fHow:"only",fFrom:"lava"},"Hollow room":{fBlock:"stone_bricks",fHow:"hollow"},"Lava to stone":{fBlock:"stone",fHow:"only",fFrom:"lava"}};
+
+const DEF={tool:"kill",ed:"b",oldJava:false,slash:true,kWhat:"all",kTypes:"zombie",kNames:"",kTag:"",kDrops:false,kMode:"sphere",mode:"corners",
+x1:"",y1:"",z1:"",x2:"",y2:"",z2:"",aR:"10",aUp:"5",aDn:"0",sR:"20",cx:"",cy:"",cz:"",fBlock:"stone",fHow:"replace",fFrom:"dirt",dx:"",dy:"",dz:"",cMask:false,cMove:false,cForce:false,
+lAct:"add",lName:"work",who:"@s",tMode:"pos",tx:"",ty:"",tz:"",tEnt:"@p",sType:"wolf",sName:"",sN:"1",sx:"~",sy:"~",sz:"~",gItem:"diamond",gN:"1",eId:"unbreaking",eLv:"1",pAct:"give",pId:"night_vision",pSec:"300",pLv:"1",pInf:false,pHide:true,
+wWhat:"time",wTime:"day",wWea:"clear",wMode:"creative",wDiff:"normal",wRule:"keep",wVal:"true"};
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem("mccmd."+k))??d}catch{return d}};
+const store=(k,v)=>{try{localStorage.setItem("mccmd."+k,JSON.stringify(v))}catch{}};
+let S={...DEF,...load("state",{})}, saved=load("saved",[]), areas=load("areas",[]);
+
+class Bad extends Error{}
+const bad=m=>{throw new Bad(m)};
+const J=()=>S.ed==="j";
+function coord(v,name){
+  const m=/^(~)?([+-]?\d+(?:\.\d+)?)?$/.exec(String(v).trim());
+  if(!m||(!m[1]&&m[2]===undefined)) bad(String(v).trim()?`${name}: "${v}" isn't a coordinate. Use a number or ~.`:`Enter ${name}.`);
+  return {rel:!!m[1],n:Number(m[2]||0)};
+}
+const block=c=>({rel:c.rel,n:Math.floor(c.n)});
+const show=(rel,n)=>rel?(n?"~"+n:"~"):String(n);
+const num=(v,name,min,max)=>{const n=Number(v);if(String(v).trim()===""||!Number.isInteger(n)||n<min||n>max)bad(`${name} must be a whole number${max<Infinity?` from ${min} to ${max}`:` of at least ${min}`}.`);return n};
+function ident(v,what,map,rev){
+  v=v.trim(); const i=v.indexOf("["); let id=(i<0?v:v.slice(0,i)).trim().toLowerCase().replace(/^minecraft:/,"").replace(/\s+/g,"_"), st=i<0?"":v.slice(i);
+  if(!id) bad(`Enter ${what}.`);
+  if(!/^#?[a-z0-9_.:\/-]+$/.test(id)||(st&&!st.endsWith("]"))) bad(`"${v}" isn't a valid ID.`);
+  const t=J()?rev:map; if(t&&Object.hasOwn(t,id)) id=t[id];
+  return id+(st?(J()?"":" ")+st:"");
+}
+const entId=v=>ident(v,"a mob or entity type",ENT_B,ENT_J), blockId=(v,w)=>ident(v,w||"a block",BLOCK_B,BLOCK_J);
+const quote=s=>'"'+s.replace(/\\/g,"\\\\").replace(/"/g,'\\"')+'"';
+const who=v=>{v=v.trim();if(!v)bad("Enter who this applies to.");return v[0]==="@"||!/\s/.test(v)?v:J()?bad("Java player names can't contain spaces."):quote(v)};
+const list=v=>v.split(",").map(s=>s.trim()).filter(Boolean);
+const mode=()=>S.tool==="kill"?S.kMode:S.mode;
+
+// A box is three axes of {rel, lo, hi}
+function getBox(){
+  if(mode()==="around"){
+    const r=num(S.aR,"Blocks each side",0,10000),u=num(S.aUp,"Blocks up",0,400),d=num(S.aDn,"Blocks down",0,400);
+    return [{rel:true,lo:-r,hi:r},{rel:true,lo:-d,hi:u},{rel:true,lo:-r,hi:r}];
+  }
+  return ["x","y","z"].map(a=>{
+    const p=block(coord(S[a+1],"corner 1 "+a.toUpperCase())),q=block(coord(S[a+2],"corner 2 "+a.toUpperCase()));
+    if(p.rel!==q.rel) bad(`Use ~ for both ${a.toUpperCase()} corners, or for neither.`);
+    return {rel:p.rel,lo:Math.min(p.n,q.n),hi:Math.max(p.n,q.n)};
+  });
+}
+const len=a=>a.hi-a.lo+1, vol=b=>len(b[0])*len(b[1])*len(b[2]);
+const lo=b=>b.map(a=>show(a.rel,a.lo)).join(" "), hi=b=>b.map(a=>show(a.rel,a.hi)).join(" ");
+function split(b,out=[]){
+  if(vol(b)<=LIMIT){out.push(b);if(out.length>MAXCMDS)bad(`That area needs more than ${MAXCMDS} commands. Use a smaller one.`);return out}
+  const i=[0,1,2].reduce((m,k)=>len(b[k])>len(b[m])?k:m,0),a=b[i],mid=a.lo+Math.ceil(len(a)/2)-1;
+  split(b.map((x,k)=>k===i?{...x,hi:mid}:x),out); split(b.map((x,k)=>k===i?{...x,lo:mid+1}:x),out);
+  return out;
+}
+const face=(b,i,end)=>b.map((a,k)=>k===i?{...a,lo:a[end],hi:a[end]}:a);
+const faces=(b,axes)=>axes.flatMap(i=>len(b[i])===1?[face(b,i,"lo")]:[face(b,i,"lo"),face(b,i,"hi")]);
+
+function killSel(){
+  const args=[]; let pre="";
+  const m=mode();
+  if(m==="sphere"){
+    const r=num(S.sR,"Radius",1,100000);
+    if([S.cx,S.cy,S.cz].some(v=>v.trim())){
+      const c=["x","y","z"].map(a=>coord(S["c"+a],"center "+a.toUpperCase()));
+      place(c);
+    }
+    args.push(J()?`distance=..${r}`:`r=${r}`);
+  }else if(m!=="world"){
+    const b=getBox();
+    place(b.map(a=>({rel:a.rel,n:a.lo})));
+    b.forEach((a,i)=>args.push(`d${"xyz"[i]}=${a.hi-a.lo}`));
+  }
+  // Java selectors can't take ~, so relative areas go through /execute positioned
+  function place(c){
+    if(J()&&c.some(a=>a.rel)) pre="execute positioned "+c.map((a,i)=>!a.rel&&i!==1&&Number.isInteger(a.n)?a.n+".0":show(a.rel,a.n)).join(" ")+" ";
+    else c.forEach((a,i)=>args.unshift(`${"zyx"[i]}=${show(c[2-i].rel,c[2-i].n)}`));
+  }
+  return {pre,args};
+}
+function genKill(R){
+  const {pre,args}=killSel(), sels=[];
+  const guard=[...list(S.kNames).map(n=>"name=!"+quote(n)),...(S.kTag.trim()?["tag=!"+(/^[\w.+-]+$/.test(S.kTag.trim())?S.kTag.trim():bad("A tag can only use letters, numbers and _ . + -"))]:[])];
+  const xp=J()?"experience_orb":"xp_orb", mk=(...a)=>`@e[${[...a,...args].join(",")}]`;
+  const loot=[mk("type=item"),mk("type="+xp)];
+  if(S.kWhat==="items") sels.push(...loot);
+  else if(S.kWhat==="all"){
+    const keep=Object.keys(KEEP).filter(k=>S["keep_"+k]).flatMap(k=>J()?KEEP[k][2]||KEEP[k][1]:KEEP[k][1]);
+    if(J()&&S.keep_golems&&!S.oldJava) keep.push("copper_golem");
+    sels.push(mk("type=!player",...keep.map(t=>"type=!"+t),...guard));
+    if(J()&&S.keep_boats) R.notes.push("Keeping boats needs Java 1.21.2 or newer, and doesn't protect boats with chests.");
+  }else if(S.kWhat==="hostile"){
+    if(J()) HOSTILE.forEach(t=>sels.push(mk("type="+t,...guard)));
+    else sels.push(mk("family=monster",...guard));
+  }else{
+    const t=list(S.kTypes); if(!t.length) bad("Enter at least one type.");
+    t.forEach(x=>{const id=entId(x);if(id==="player")bad("This tool doesn't target players.");sels.push(mk("type="+id,...guard))});
+  }
+  const cmd=s=>pre?`${pre}run kill ${s}`:`kill ${s}`;
+  R.cmds=sels.map(cmd);
+  if(sels.length<=3) R.check=sels.map(s=>J()?(pre||"execute ")+"if entity "+s:"testfor "+s);
+  if(S.kDrops&&S.kWhat!=="items"){
+    if(S.kWhat==="all"&&S.keep_items) R.notes.push("You chose to keep dropped items, so only XP is cleaned up. Loot from the mobs stays on the ground.");
+    R.cmds.push(...(S.kWhat==="all"&&S.keep_items?loot.slice(1):loot).map(cmd));
+    R.notes.push("Run the cleanup commands a second or two after the others, once everything has dropped.");
+  }
+  if(mode()==="world") R.notes.push("This has no area limit: it affects every loaded chunk"+(J()?" in every dimension.":"."));
+}
+function genFill(R){
+  const b=getBox(),v=vol(b),f=blockId(S.fBlock),h=S.fHow;
+  const put=(bx,bl,tail="")=>split(bx).forEach(p=>{R.cmds.push(`fill ${lo(p)} ${hi(p)} ${bl}${tail}`);if(R.cmds.length>MAXCMDS)bad(`That area needs more than ${MAXCMDS} commands. Use a smaller one.`)});
+  if(h==="only"){
+    const from=blockId(S.fFrom,"the block to replace");
+    put(b,f," replace "+from);
+    if(!J()&&/^(water|lava)$/.test(from)) put(b,f," replace flowing_"+from);
+  }else if(h==="walls") faces(b,[0,2]).forEach(x=>put(x,f));
+  else if(h==="hollow"||h==="outline"){
+    if(v<=LIMIT) put(b,f," "+h);
+    else{
+      const inn=b.map(a=>({...a,lo:a.lo+1,hi:a.hi-1}));
+      if(h==="hollow"&&inn.every(a=>len(a)>0)) put(inn,"air");
+      faces(b,[0,1,2]).forEach(x=>put(x,f));
+    }
+  }else put(b,f,h==="replace"?"":" "+h);
+  if(v>LIMIT&&R.cmds.length>1) R.notes.push(`One /fill can change at most ${LIMIT.toLocaleString()} blocks, so this is split into ${R.cmds.length} commands. Run them all.`);
+  if(R.cmds.length>1&&b.some(a=>a.rel)) R.notes.push("Stand still until every command has run, because the positions are measured from you.");
+  heightNote(R,b); if(b.some(a=>len(a)>128&&a!==b[1])) R.notes.push("Large areas may not be fully loaded. If a command fails, use Keep loaded first.");
+}
+function heightNote(R,b){if(!b[1].rel&&(b[1].lo<-64||b[1].hi>319))R.notes.push("The Overworld only goes from Y -64 to 319, so this goes outside the world.")}
+function genClone(R){
+  const b=getBox(),d=["x","y","z"].map(a=>block(coord(S["d"+a],"destination "+a.toUpperCase()))),v=vol(b);
+  const max=J()?LIMIT:655360;
+  if(v>max) bad(`One /clone can copy at most ${max.toLocaleString()} blocks. This is ${v.toLocaleString()}.`);
+  const over=b.every((a,i)=>a.rel===d[i].rel&&d[i].n<=a.hi&&d[i].n+len(a)-1>=a.lo);
+  let tail="";
+  if(S.cMask||S.cMove||S.cForce) tail=" "+(S.cMask?"masked":"replace")+(S.cMove?" move":S.cForce?" force":"");
+  R.cmds.push(`clone ${lo(b)} ${hi(b)} ${d.map(a=>show(a.rel,a.n)).join(" ")}${tail}`);
+  if(over&&!S.cMove&&!S.cForce) R.notes.push('The copy overlaps the original, so the game will refuse it. Tick "Allow the copy to overlap" to go ahead.');
+  heightNote(R,b);
+}
+function genLoad(R){
+  const b=getBox();
+  if(!J()&&S.lAct==="remove"){R.cmds.push("tickingarea remove "+quote(S.lName.trim()||bad("Enter the area's name.")));return}
+  const [x,,z]=b;
+  if(!x.rel&&!z.rel){
+    const c=(Math.floor(x.hi/16)-Math.floor(x.lo/16)+1)*(Math.floor(z.hi/16)-Math.floor(z.lo/16)+1),m=J()?256:100;
+    if(c>m) bad(`That covers ${c} chunks. The most you can load at once is ${m}.`);
+    R.notes.push(`Covers ${c} chunk${c>1?"s":""}.`);
+  }
+  if(J()) R.cmds.push(`forceload ${S.lAct} ${show(x.rel,x.lo)} ${show(z.rel,z.lo)} ${show(x.rel,x.hi)} ${show(z.rel,z.hi)}`);
+  else{R.cmds.push(`tickingarea add ${lo(b)} ${hi(b)} ${quote(S.lName.trim()||bad("Enter a name for the area."))}`);R.notes.push("A Bedrock world can have up to 10 of these areas.")}
+}
+const pos=p=>["x","y","z"].map(a=>{const c=coord(S[p+a],a.toUpperCase());return show(c.rel,c.n)}).join(" ");
+const GEN={kill:genKill,fill:genFill,clone:genClone,load:genLoad,
+  tp:R=>R.cmds.push(`tp ${who(S.who)} ${S.tMode==="pos"?pos("t"):who(S.tEnt)}`),
+  summon:R=>{const id=entId(S.sType),p=pos("s"),n=num(S.sN,"How many",1,50),nm=S.sName.trim();
+    let c=`summon ${id} ${p}`;
+    if(nm) c=J()?`${c} {CustomName:${quote(nm)}}`:`summon ${id} ${quote(nm)} ${p}`;
+    for(let i=0;i<n;i++)R.cmds.push(c);
+    if(nm&&J())R.notes.push("Naming works this way in Java 1.21.5 and newer.")},
+  give:R=>R.cmds.push(`give ${who(S.who)} ${ident(S.gItem,"an item")} ${num(S.gN,"Amount",1,J()?6400:32767)}`),
+  enchant:R=>R.cmds.push(`enchant ${who(S.who)} ${S.eId} ${num(S.eLv,"Level",1,5)}`),
+  effect:R=>{const w=who(S.who);
+    if(S.pAct==="clear") return R.cmds.push(J()?`effect clear ${w}`:`effect ${w} clear`);
+    R.cmds.push(`effect ${J()?"give ":""}${w} ${S.pId} ${S.pInf?"infinite":num(S.pSec,"Seconds",1,1e6)} ${num(S.pLv,"Level",1,256)-1}${S.pHide?" true":""}`);
+    if(num(S.pLv,"Level",1,256)>1) R.notes.push("The command counts levels from 0, so it shows one less than the level you chose.")},
+  world:R=>{const r=RULES[S.wRule];
+    if(S.wWhat==="rule"){const n=ruleName(r);if(!n)bad("This version doesn't have that rule. Pick another.");return R.cmds.push(`gamerule ${n} ${S.wVal}`)}
+    R.cmds.push({time:`time set ${S.wTime}`,weather:`weather ${S.wWea}`,mode:`gamemode ${S.wMode} ${who(S.who)}`,diff:`difficulty ${S.wDiff}`}[S.wWhat])}
+};
+const ruleName=r=>!J()?r[1]:r===RULES.coords?null:S.oldJava?r[1]:r[2];
+function generate(){const R={cmds:[],check:null,notes:[],err:null};try{GEN[S.tool](R)}catch(e){if(!(e instanceof Bad))throw e;R.err=e.message;R.cmds=[];R.check=null;R.notes=[]}
+  const sl=S.slash?"/":"";R.cmds=R.cmds.map(c=>sl+c);if(R.check)R.check=R.check.map(c=>sl+c);
+  const max=J()?256:512,longest=Math.max(0,...R.cmds.map(c=>c.length));
+  if(longest>max)R.notes.push(`This is too long for chat (${longest} characters, limit ${max}). Paste it into a command block instead.`);
+  return R}
+
+/* ---------- UI ---------- */
+const el=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k);return e};
+async function copy(text,btn){
+  let ok=false;
+  try{await navigator.clipboard.writeText(text);ok=true}catch{
+    const t=el("textarea",{value:text});t.style.position="fixed";document.body.append(t);t.select();try{ok=document.execCommand("copy")}catch{}t.remove()}
+  const o=btn.dataset.t||(btn.dataset.t=btn.textContent);btn.textContent=ok?"Copied":"Copy failed";setTimeout(()=>btn.textContent=o,1200);
+}
+const line=c=>{const b=el("button",{textContent:"Copy"});b.onclick=()=>copy(c,b);return el("div",{className:"cmd"},el("code",{textContent:c}),b)};
+const visible=x=>x.split("&").every(p=>{const[k,v]=p.split("=");return v.split("|").includes(String(S[k]))});
+let cur;
+function opts(sel,items){const s=$(sel);s.replaceChildren(...items.map(([v,t])=>el("option",{value:v,textContent:t})))}
+const nice=s=>{s=s.replace(/_/g," ");return s[0].toUpperCase()+s.slice(1)};
+function render(){
+  const ent=MOBS.map(m=>J()?m:ENT_B[m]||m),bl=BLOCKS.map(m=>J()?m:BLOCK_B[m]||m);
+  if(render.ed!==S.ed){render.ed=S.ed;for(const[id,a]of[["dl-ent",ent],["dl-block",bl],["dl-item",ITEMS]])$("#"+id).replaceChildren(...a.map(value=>el("option",{value})))}
+  const rl=Object.entries(RULES).filter(([,r])=>ruleName(r)),rk=rl.map(r=>r[0]).join();
+  if(render.rk!==rk){render.rk=rk;opts("#rules",rl.map(([k,r])=>[k,r[0]]));if(!rl.some(r=>r[0]===S.wRule))S.wRule="keep"}
+  $$("[data-show]").forEach(e=>e.hidden=!visible(e.dataset.show));
+  $$("[data-area]").forEach(e=>e.hidden=e.dataset.area!==mode());
+  $$("[data-k]").forEach(e=>{const v=S[e.dataset.k];if(e.type==="checkbox")e.checked=!!v;else if(e.type==="radio")e.checked=e.value===v;else if(e!==document.activeElement||e.value!==v)e.value=v});
+  $$("#nav button").forEach(b=>b.setAttribute("aria-current",b.dataset.t===S.tool));
+  $("#areaTitle").textContent=S.tool==="clone"?"Copy from":"Area";
+  let size="";if(["corners","around"].includes(mode()))try{const b=getBox();size=`${b.map(len).join(" × ")} = ${vol(b).toLocaleString()} blocks`}catch(e){if(!(e instanceof Bad))throw e}
+  $("#size").textContent=size;
+  cur=generate();
+  $("#outTitle").textContent=cur.cmds.length>1?`${cur.cmds.length} commands`:"Command";
+  $("#check").replaceChildren(...(cur.check?[el("p",{className:"hint",textContent:J()?"Check first: counts what would be removed":"Check first: lists what would be removed"}),...cur.check.map(line),el("p",{className:"hint",textContent:"Then remove:"})]:[]));
+  $("#cmds").replaceChildren(...(cur.err?[el("p",{className:"err",textContent:cur.err})]:cur.cmds.map(line)));
+  $("#notes").replaceChildren(...cur.notes.map(n=>el("div",{className:"note",textContent:n})));
+  ["copyAll","dl","save"].forEach(i=>$("#"+i).disabled=!cur.cmds.length);
+  store("state",S);
+}
+function rows(box,arr,key,empty,acts){
+  $(box).replaceChildren(...(arr.length?arr.map((s,i)=>{const del=el("button",{textContent:"Delete"});del.onclick=()=>{arr.splice(i,1);store(key,arr);lists()};
+    return el("div",{className:"saved"},el("span",{textContent:s.name}),...acts(s),del)}):empty?[el("p",{className:"hint",textContent:empty})]:[]));
+}
+const PTS=["x1","y1","z1","x2","y2","z2"];
+function lists(){
+  rows("#saved",saved,"saved","Nothing saved yet.",s=>{const c=el("button",{textContent:"Copy"}),o=el("button",{textContent:"Edit"});c.onclick=()=>copy(s.cmds.join("\n"),c);o.onclick=()=>{S={...DEF,...s.state};render()};return[c,o]});
+  rows("#areas",areas,"areas","",a=>{const u=el("button",{textContent:"Use"});u.onclick=()=>{PTS.forEach(k=>S[k]=a[k]);render()};return[u]});
+}
+$("#nav").append(...Object.entries(TOOLS).map(([k,t])=>{const b=el("button",{textContent:t});b.dataset.t=k;b.onclick=()=>{S.tool=k;render()};return b}));
+$("#keep").append(...Object.entries(KEEP).map(([k,v])=>{const i=el("input",{type:"checkbox"});i.dataset.k="keep_"+k;return el("label",{className:"ck"},i,v[0])}));
+$("#fillPre").append(...Object.entries(PRE).map(([t,v])=>{const b=el("button",{textContent:t});b.onclick=()=>{Object.assign(S,v);render()};return b}));
+opts("#ench",ENCH.map(e=>[e,nice(e)]));opts("#eff",EFF.map(e=>[e,nice(e)]));
+document.addEventListener("input",e=>{const k=e.target.dataset.k;if(!k)return;S[k]=e.target.type==="checkbox"?e.target.checked:e.target.value;render()});
+document.addEventListener("paste",e=>{
+  const k=e.target.dataset?.k||"";if(!/^(x[12]|[cdts]x)$/.test(k))return;
+  const p=e.clipboardData.getData("text").match(/~[+-]?\d*(?:\.\d+)?|[+-]?\d+(?:\.\d+)?/g);if(!p||p.length!==3)return;
+  e.preventDefault();["x","y","z"].forEach((a,i)=>S[k.replace("x",a)]=p[i]);render()});
+const setKeep=v=>{Object.keys(KEEP).forEach(k=>S["keep_"+k]=v);render()};
+$("#keepAll").onclick=()=>setKeep(true);$("#keepNone").onclick=()=>setKeep(false);
+$("#fullH").onclick=()=>{S.y1="-64";S.y2="319";render()};
+$("#saveArea").onclick=()=>{try{getBox()}catch(e){return alert(e.message)}const name=(prompt("Name for this area:")||"").trim();if(!name)return;areas.push({name,...Object.fromEntries(PTS.map(k=>[k,S[k]]))});store("areas",areas);lists()};
+$("#save").onclick=()=>{const name=(prompt("Name for this command:",TOOLS[S.tool])||"").trim();if(!name)return;saved.push({name,state:{...S},cmds:cur.cmds});store("saved",saved);lists()};
+$("#copyAll").onclick=e=>copy(cur.cmds.join("\n"),e.currentTarget);
+$("#dl").onclick=()=>{const a=el("a",{href:URL.createObjectURL(new Blob([cur.cmds.map(c=>c.replace(/^\//,"")).join("\n")+"\n"])),download:S.tool+".mcfunction"});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+lists();render();
+</script>
+</body>
+</html>
