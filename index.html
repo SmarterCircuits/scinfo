@@ -30,6 +30,8 @@ html,body{height:100%;overflow:hidden;background:#0b0f14;color:#f4f6f8;cursor:no
 .cond{margin-left:auto;text-align:right;font-size:16px;line-height:19px;color:#d5dee7}
 .cond b{display:block;font-size:22px;line-height:25px;color:#fff}
 .line{font-size:17px;line-height:25px;color:#e2e8ee;overflow:hidden;text-overflow:ellipsis}
+.wind{display:flex;justify-content:space-between}
+.wind i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px}
 .alert{background:#ffc53d;color:#241900;font-weight:700;border-radius:4px;padding:0 8px}
 .alert.sev{background:#d92d20;color:#fff}
 .days{display:grid;grid-template-columns:repeat(4,1fr);margin-top:10px;padding-top:9px;border-top:1px solid rgba(255,255,255,.25);text-align:center}
@@ -82,6 +84,12 @@ var BG={clear:"clear",part:"clear",cloud:"cloud",fog:"cloud",rain:"wet",snow:"sn
 /* ---- Drawing ---- */
 function r(n){return n==null?"–":String(Math.round(n)).replace(/^-0$/,"0").replace("-","−")}
 function hm(iso){var p=iso.slice(11).split(":"),h=+p[0];return HOUR24?p.join(":"):(h%12||12)+":"+p[1]+(h<12?" AM":" PM")}
+// Dot color follows the standard UV scale: low, moderate, high, very high, extreme
+function uv(now,max){
+  if(now==null) return "";
+  var n=Math.round(now),col=n<3?"#5fd068":n<6?"#ffd93b":n<8?"#ff9a3c":n<11?"#ff5a4d":"#c98bff";
+  return '<span><i style="background:'+col+'"></i>UV '+r(now)+(max==null?"":", peak "+r(Math.max(max,now)))+'</span>';
+}
 function draw(){
   var t0=today();
   $("places").innerHTML=PLACES.map(function(p,i){
@@ -89,7 +97,7 @@ function draw(){
     var c=w.current,d=w.daily,inf=info(c.weather_code),s=Math.max(0,d.time.indexOf(t0));
     var dir=["N","NE","E","SE","S","SW","W","NW"][Math.round(c.wind_direction_10m/45)%8];
     var wind=c.wind_speed_10m<1?"Calm":"Wind "+dir+" "+r(c.wind_speed_10m)+" mph";
-    if(c.wind_gusts_10m>=20) wind+=", gusts "+r(c.wind_gusts_10m);
+    if(c.wind_gusts_10m>=20) wind=wind.replace("Wind ","")+", gusts "+r(c.wind_gusts_10m);
     var al=alerts[i].filter(function(a){return !a.end||a.end>Date.now()}),line;
     if(al.length) line='<div class="line alert'+(/Severe|Extreme/.test(al[0].sev)?" sev":"")+'">'+esc(al[0].event)+(al.length>1?" (+"+(al.length-1)+" more)":"")+'</div>';
     else line='<div class="line">Sunrise '+hm(d.sunrise[s])+' &nbsp; Sunset '+hm(d.sunset[s])+'</div>';
@@ -98,7 +106,7 @@ function draw(){
       var snow=d.snowfall_sum[k],pp=d.precipitation_probability_max[k];
       days+='<div><b>'+(k===s&&d.time[k]===t0?"Today":new Date(d.time[k]+"T12:00:00Z").toLocaleDateString("en-US",{weekday:"short",timeZone:"UTC"}))+'</b>'+icon(d.weather_code[k],true)+'<div class="hl">'+r(d.temperature_2m_max[k])+'°<span>'+r(d.temperature_2m_min[k])+'°</span></div><div class="pr">'+(snow>=.1?snow.toFixed(1)+'" snow':r(pp)+"% precip")+'</div></div>';
     }
-    return '<div class="p '+BG[inf[1]]+(c.is_day?"":" night")+'"><div class="name">'+esc(p.name)+'<span>'+inf[0]+'</span></div><div class="now">'+icon(c.weather_code,c.is_day)+'<div class="temp">'+r(c.temperature_2m)+'°</div><div class="cond">Feels like<b>'+r(c.apparent_temperature)+'°</b>Humidity<b>'+r(c.relative_humidity_2m)+'%</b></div></div><div class="line">'+wind+'</div>'+line+'<div class="days">'+days+'</div></div>';
+    return '<div class="p '+BG[inf[1]]+(c.is_day?"":" night")+'"><div class="name">'+esc(p.name)+'<span>'+inf[0]+'</span></div><div class="now">'+icon(c.weather_code,c.is_day)+'<div class="temp">'+r(c.temperature_2m)+'°</div><div class="cond">Feels like<b>'+r(c.apparent_temperature)+'°</b>Humidity<b>'+r(c.relative_humidity_2m)+'%</b></div></div><div class="line wind"><span>'+wind+'</span>'+uv(c.uv_index,(d.uv_index_max||[])[s])+'</div>'+line+'<div class="days">'+days+'</div></div>';
   }).join("");
   status();
 }
@@ -131,7 +139,7 @@ function refresh(){
   if(busy)return;busy=true;clearTimeout(timer);
   var j=function(k){return PLACES.map(function(p){return p[k]}).join(",")};
   var done=function(min){busy=false;timer=setTimeout(refresh,min*60000)};
-  get("https://api.open-meteo.com/v1/forecast?latitude="+j("lat")+"&longitude="+j("lon")+"&current=temperature_2m,apparent_temperature,relative_humidity_2m,is_day,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,snowfall_sum,sunrise,sunset&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&forecast_days=5&timezone="+encodeURIComponent(ZONE))
+  get("https://api.open-meteo.com/v1/forecast?latitude="+j("lat")+"&longitude="+j("lon")+"&current=temperature_2m,apparent_temperature,relative_humidity_2m,is_day,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,uv_index&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,snowfall_sum,sunrise,sunset,uv_index_max&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&forecast_days=5&timezone="+encodeURIComponent(ZONE))
   .then(function(a){a=Array.isArray(a)?a:[a];if(a.length!==PLACES.length||!a[0].current)throw new Error("bad data");wx=a;wxAt=Date.now();draw();try{localStorage.setItem("wxkiosk",JSON.stringify({at:wxAt,wx:wx}))}catch(e){}done(REFRESH_MIN)})
   .catch(function(){if(!wxAt)$("stat").textContent="No weather yet, retrying";done(1)});
   PLACES.forEach(function(p,i){
